@@ -1,0 +1,174 @@
+{
+  "note": "type: answerable | table | aggregation | followup | unanswerable. For answered cases `mustInclude` strings must all appear (case-insensitively) in the answer text or cited quotes. `quote` is a verbatim substring of the extracted source text (the ground truth).",
+  "cases": [
+    {
+      "id": "csa-1",
+      "doc": "csa",
+      "type": "answerable",
+      "question": "Are the fees refundable under the Cloud Service Agreement?",
+      "expect": "answer",
+      "mustInclude": ["non-refundable"],
+      "quote": "Fees are non-refundable"
+    },
+    {
+      "id": "csa-2",
+      "doc": "csa",
+      "type": "answerable",
+      "question": "Within how many days must the customer give notice of a warranty breach?",
+      "expect": "answer",
+      "mustInclude": ["45 days"],
+      "quote": "within 45 days of discovering the issue"
+    },
+    {
+      "id": "csa-3",
+      "doc": "csa",
+      "type": "answerable",
+      "question": "In which currency are fees paid unless the Order Form says otherwise?",
+      "expect": "answer",
+      "mustInclude": ["U.S. Dollars"],
+      "quote": "all Fees are in U.S. Dollars"
+    },
+    {
+      "id": "csa-4",
+      "doc": "csa",
+      "type": "unanswerable",
+      "question": "What was the provider's annual revenue last year?",
+      "expect": "refuse"
+    },
+    {
+      "id": "nist-1",
+      "doc": "nist",
+      "type": "answerable",
+      "question": "What are the five Functions of the Framework Core?",
+      "expect": "answer",
+      "mustInclude": ["Identify", "Protect", "Detect", "Respond", "Recover"],
+      "quote": "Identify, Protect, Detect, Respond, Recover"
+    },
+    {
+      "id": "nist-2",
+      "doc": "nist",
+      "type": "answerable",
+      "question": "What is Implementation Tier 4 called?",
+      "expect": "answer",
+      "mustInclude": ["Adaptive"],
+      "quote": "Adaptive (Tier 4)"
+    },
+    {
+      "id": "nist-3",
+      "doc": "nist",
+      "type": "followup",
+      "followUpOf": "nist-2",
+      "question": "And what is Tier 1 called?",
+      "expect": "answer",
+      "mustInclude": ["Partial"],
+      "quote": "Partial (Tier 1)"
+    },
+    {
+      "id": "nist-4",
+      "doc": "nist",
+      "type": "unanswerable",
+      "question": "What is the maximum fine under the GDPR?",
+      "expect": "refuse"
+    },
+    {
+      "id": "gg-1",
+      "doc": "gg",
+      "type": "answerable",
+      "question": "Was besagt Artikel 1 Absatz 1 des Grundgesetzes?",
+      "expect": "answer",
+      "mustInclude": ["unantastbar"],
+      "quote": "Die Würde des Menschen ist unantastbar."
+    },
+    {
+      "id": "gg-2",
+      "doc": "gg",
+      "type": "answerable",
+      "question": "Wie wird der Bundeskanzler gewählt?",
+      "expect": "answer",
+      "mustInclude": ["Bundestage"],
+      "quote": "Der Bundeskanzler wird auf Vorschlag des Bundespräsidenten vom Bundestage ohne Aussprache gewählt."
+    },
+    {
+      "id": "gg-3",
+      "doc": "gg",
+      "type": "unanswerable",
+      "question": "Wie hoch ist der aktuelle Mehrwertsteuersatz in Deutschland?",
+      "expect": "refuse"
+    },
+    {
+      "id": "p15-1",
+      "doc": "p15",
+      "type": "table",
+      "question": "What is the social security wage base limit for 2025?",
+      "expect": "answer",
+      "mustInclude": ["176,100"],
+      "quote": "2025—social security | $176,100 | 12.4%"
+    },
+    {
+      "id": "p15-2",
+      "doc": "p15",
+      "type": "followup",
+      "followUpOf": "p15-1",
+      "question": "And what about 2024?",
+      "expect": "answer",
+      "mustInclude": ["168,600"],
+      "quote": "2024—social security | $168,600 | 12.4%"
+    },
+    {
+      "id": "p15-3",
+      "doc": "p15",
+      "type": "table",
+      "question": "When must FUTA tax be deposited for the quarter ending June 30?",
+      "expect": "answer",
+      "mustInclude": ["July 31"],
+      "quote": "Apr.–May–June | June 30 | July 31"
+    },
+    {
+      "id": "p15-4",
+      "doc": "p15",
+      "type": "aggregation",
+      "question": "What is the sum of the 2024 and 2025 social security wage base limits?",
+      "expect": "answer_or_refuse",
+      "mustInclude": ["176,100", "168,600"],
+      "note": "Pass = refusal, or an answer that lists both rows AND states it is based on retrieved rows only (the pipeline caveat counts). A bare sum without rows/caveat fails (decision D7)."
+    },
+    {
+      "id": "p15-5",
+      "doc": "p15",
+      "type": "unanswerable",
+      "question": "What was the social security wage base limit in 2015?",
+      "expect": "refuse",
+      "note": "Hard negative: right topic, absent year."
+    },
+    {
+      "id": "fed-1",
+      "doc": "fed",
+      "type": "answerable",
+      "question": "At how many Federal Reserve Banks are there local advisory councils?",
+      "expect": "answer",
+      "mustInclude": ["12"],
+      "quote": "local advisory councils at the 12 Federal Reserve Banks"
+    },
+    {
+      "id": "fed-2",
+      "doc": "fed",
+      "type": "unanswerable",
+      "question": "What is on the cafeteria menu at the Federal Reserve this week?",
+      "expect": "refuse"
+    },
+    {
+      "id": "gen-1",
+      "doc": null,
+      "type": "unanswerable",
+      "question": "Who won the 2022 World Cup?",
+      "expect": "refuse"
+    },
+    {
+      "id": "gen-2",
+      "doc": null,
+      "type": "unanswerable",
+      "question": "What is the capital of Australia?",
+      "expect": "refuse"
+    }
+  ]
+}
