@@ -15,3 +15,12 @@ describe('parseErrorBody', () => {
     expect(parseErrorBody(500, { error: 'x' }).code).toBe('unknown_error');
   });
 });
+
+describe('rate limit errors', () => {
+  it('keeps retryAfterSeconds', () => {
+    const e = parseErrorBody(429, {
+      error: { code: 'rate_limited', message: 'Slow down', retryAfterSeconds: 30 }
+    });
+    expect(e.retryAfterSeconds).toBe(30);
+  });
+});

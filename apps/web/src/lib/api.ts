@@ -9,8 +9,11 @@ export type ApiErrorBody = { error: { code: string; message: string } };
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string, message: string) {
+  /** Present on 429 `rate_limited` responses. */
+  readonly retryAfterSeconds?: number;
+  constructor(status: number, code: string, message: string, retryAfterSeconds?: number) {
     super(message);
+    this.retryAfterSeconds = retryAfterSeconds;
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
@@ -19,9 +22,10 @@ export class ApiError extends Error {
 
 export function parseErrorBody(status: number, body: unknown): ApiError {
   if (typeof body === 'object' && body !== null && 'error' in body) {
-    const e = (body as { error?: { code?: unknown; message?: unknown } }).error;
+    const e = (body as { error?: { code?: unknown; message?: unknown; retryAfterSeconds?: unknown } }).error;
     if (e && typeof e.code === 'string' && typeof e.message === 'string') {
-      return new ApiError(status, e.code, e.message);
+      const retry = typeof e.retryAfterSeconds === 'number' ? e.retryAfterSeconds : undefined;
+      return new ApiError(status, e.code, e.message, retry);
     }
   }
   return new ApiError(status, 'unknown_error', 'Something went wrong. Please try again.');
