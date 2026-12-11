@@ -5,6 +5,7 @@ import type { Logger } from 'pino';
 import type { Env } from './config';
 import { errorHandler, notFoundHandler } from './http';
 import { createHttpLogger } from './logger';
+import { createGuards, type Guards } from './limits';
 import { noopIngestionQueue, type IngestionQueue } from './jobs/ingestion-queue';
 import type { Repos } from './repo';
 import { routerFactories } from './routes';
@@ -21,10 +22,12 @@ export interface AppDeps {
   uploadRateLimit?: { limit: number; windowMs: number };
   /** Ingestion hand-off; defaults to a no-op until the worker is wired in. */
   ingestion?: IngestionQueue;
+  /** Rate limits and LLM cost guards (defaults from env-less DEFAULT_LIMITS). */
+  guards?: Guards;
 }
 
 /** Deps after defaults are applied; this is what routers receive. */
-export type ResolvedDeps = AppDeps & { ingestion: IngestionQueue };
+export type ResolvedDeps = AppDeps & { ingestion: IngestionQueue; guards: Guards };
 
 export const JSON_BODY_LIMIT = '100kb';
 
@@ -39,7 +42,12 @@ export function createApp(deps: AppDeps): Express {
   app.use(cors({ origin: (origin, cb) => cb(null, origin === deps.env.WEB_ORIGIN), credentials: true }));
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
-  const resolved: ResolvedDeps = { ...deps, ingestion: deps.ingestion ?? noopIngestionQueue };
+  const resolved: ResolvedDeps = {
+    ...deps,
+    ingestion: deps.ingestion ?? noopIngestionQueue,
+    guards: deps.guards ?? createGuards()
+  };
+  app.use(resolved.guards.ipLimiter);
   for (const make of routerFactories) app.use(make(resolved));
 
   app.use(notFoundHandler);

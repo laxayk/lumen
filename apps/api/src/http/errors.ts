@@ -7,7 +7,9 @@ export class HttpError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
-    public readonly documentId?: string
+    public readonly documentId?: string,
+    /** For 429/503: seconds until the client may retry (also sent as Retry-After). */
+    public readonly retryAfterSeconds?: number
   ) {
     super(message);
     this.name = 'HttpError';
@@ -26,9 +28,18 @@ export function sendError(
   status: number,
   code: string,
   message: string,
-  documentId?: string
+  documentId?: string,
+  retryAfterSeconds?: number
 ): void {
-  const body: ApiError = { error: { code, message, ...(documentId ? { documentId } : {}) } };
+  const body: ApiError = {
+    error: {
+      code,
+      message,
+      ...(documentId ? { documentId } : {}),
+      ...(retryAfterSeconds ? { retryAfterSeconds } : {})
+    }
+  };
+  if (retryAfterSeconds) res.setHeader('Retry-After', String(retryAfterSeconds));
   res.status(status).json(body);
 }
 
@@ -59,7 +70,7 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
     return;
   }
   if (err instanceof HttpError) {
-    sendError(res, err.status, err.code, err.message, err.documentId);
+    sendError(res, err.status, err.code, err.message, err.documentId, err.retryAfterSeconds);
     return;
   }
   if (err instanceof ZodError) {

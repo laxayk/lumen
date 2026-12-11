@@ -3,6 +3,7 @@ import { EnvError, loadEnv } from './config';
 import { createDb, createSql, pingDb } from './db';
 import { embedPassages, loadTokenCounter } from './embed';
 import { IngestionWorker } from './jobs/ingestion-worker';
+import { createGuards } from './limits';
 import { createLogger } from './logger';
 import { createRepos } from './repo';
 
@@ -27,7 +28,19 @@ function main(): void {
     loadTokenCounter,
     concurrency: env.INGEST_CONCURRENCY
   });
-  const app = createApp({ env, logger, checkDb: () => pingDb(sql), repos, ingestion: worker });
+  const app = createApp({
+    env,
+    logger,
+    checkDb: () => pingDb(sql),
+    repos,
+    ingestion: worker,
+    guards: createGuards({
+      uploadPerMin: env.RATE_UPLOAD_PER_MIN,
+      chatPerMin: env.RATE_CHAT_PER_MIN,
+      ipPerMin: env.RATE_IP_PER_MIN,
+      budget: { perUserPerDay: env.LLM_DAILY_PER_USER, globalPerDay: env.LLM_DAILY_GLOBAL }
+    })
+  });
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT }, 'api listening');
     worker

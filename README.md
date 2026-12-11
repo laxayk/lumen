@@ -21,3 +21,7 @@ Limit: the database provider (e.g. Neon) may keep backups for a short window tha
 ## Decision note: newer versions replace older ones
 
 Uploading a file whose name already exists returns `409 replace_required`. The client then calls `POST /documents/:id/replace` (next version, same name) or re-uploads with `?keepBoth=true` (stored as "name (2).ext"). A new version is ingested as not current, so the old one keeps answering until the new one is ready. Then one transaction deletes the old version's chunks and file and flips the new one to current; a failed replacement leaves the old version untouched. Old chat answers keep their citations, labelled with the version they cited.
+
+## Decision note: cost guards
+
+Free-tier quotas are protected by per-IP and per-user per-minute limits, per-user and global daily caps on LLM calls (UTC day), and a circuit breaker that opens when the provider reports 429. All are configurable (`RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL`). Counters are in memory (single process); a restart only resets them. Blocked requests return `{error:{code,message,retryAfterSeconds}}` and make no LLM call; uploads and browsing keep working.

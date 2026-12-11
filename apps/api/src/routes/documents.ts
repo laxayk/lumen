@@ -76,13 +76,14 @@ export function documentsRouter(deps: ResolvedDeps): Router {
 
   const uploadLimiter = rateLimit({
     windowMs: deps.uploadRateLimit?.windowMs ?? 60_000,
-    limit: deps.uploadRateLimit?.limit ?? 20,
+    limit: deps.uploadRateLimit?.limit ?? deps.guards.config.uploadPerMin,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     // Per user (runs after requireAuth), not per IP.
     keyGenerator: (req) => req.user?.id ?? 'anonymous',
     validate: { keyGeneratorIpFallback: false },
-    handler: (_req, res) => sendError(res, 429, 'rate_limited', 'Too many uploads, try again in a minute')
+    handler: (_req, res) =>
+      sendError(res, 429, 'rate_limited', 'Too many uploads, try again in a minute', undefined, 60)
   });
 
   router.use('/documents', requireAuth(repos));

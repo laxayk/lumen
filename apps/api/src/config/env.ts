@@ -13,6 +13,11 @@ const envSchema = z
     GROQ_API_KEY: z.string().optional(),
     GROQ_MODEL_MAIN: z.string().default('llama-3.3-70b-versatile'),
     GROQ_MODEL_FAST: z.string().default('llama-3.1-8b-instant'),
+    RATE_UPLOAD_PER_MIN: z.coerce.number().int().min(1).default(20),
+    RATE_CHAT_PER_MIN: z.coerce.number().int().min(1).default(10),
+    RATE_IP_PER_MIN: z.coerce.number().int().min(1).default(300),
+    LLM_DAILY_PER_USER: z.coerce.number().int().min(1).default(100),
+    LLM_DAILY_GLOBAL: z.coerce.number().int().min(1).default(1000),
     INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info')
   })
