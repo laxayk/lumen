@@ -13,13 +13,24 @@ export interface LimitConfig {
   /** Any request per IP per minute (flood protection). */
   ipPerMin: number;
   budget: BudgetLimits;
+  quota: QuotaConfig;
+}
+
+export interface QuotaConfig {
+  /** Current + in-flight documents one user may hold. */
+  maxDocsPerUser: number;
+  /** Total stored file bytes of those documents. */
+  maxBytesPerUser: number;
+  /** Backstop across all users (small free database). */
+  maxTotalDocs: number;
 }
 
 export const DEFAULT_LIMITS: LimitConfig = {
   uploadPerMin: 20,
   chatPerMin: 10,
   ipPerMin: 300,
-  budget: { perUserPerDay: 100, globalPerDay: 1000 }
+  budget: { perUserPerDay: 100, globalPerDay: 1000 },
+  quota: { maxDocsPerUser: 50, maxBytesPerUser: 200 * 1024 * 1024, maxTotalDocs: 2000 }
 };
 
 function limiter(

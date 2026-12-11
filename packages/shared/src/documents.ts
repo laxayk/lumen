@@ -34,6 +34,12 @@ export const documentSchema = z.object({
   emptyPages: z.array(z.number().int()).optional(),
   /** 1-based pages whose text was partly dropped as unreliable (e.g. rotated text). */
   lowConfidencePages: z.array(z.number().int()).optional(),
+  /** Table chunks found (so the library card needs no summary request). */
+  tablesDetected: z.number().int().optional(),
+  /** Number of instruction-like passages flagged by the injection scan (0 when clean or not scanned). */
+  injectionCount: z.number().int().optional(),
+  /** True when an AI summary has been generated. */
+  hasSummary: z.boolean().optional(),
   /** Live ingestion progress while status is "processing" (omitted otherwise or after a restart). */
   progress: documentProgressSchema.nullable().optional()
 });

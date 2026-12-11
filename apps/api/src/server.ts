@@ -29,7 +29,12 @@ function main(): void {
     uploadPerMin: env.RATE_UPLOAD_PER_MIN,
     chatPerMin: env.RATE_CHAT_PER_MIN,
     ipPerMin: env.RATE_IP_PER_MIN,
-    budget: { perUserPerDay: env.LLM_DAILY_PER_USER, globalPerDay: env.LLM_DAILY_GLOBAL }
+    budget: { perUserPerDay: env.LLM_DAILY_PER_USER, globalPerDay: env.LLM_DAILY_GLOBAL },
+    quota: {
+      maxDocsPerUser: env.MAX_DOCS_PER_USER,
+      maxBytesPerUser: env.MAX_BYTES_PER_USER,
+      maxTotalDocs: env.MAX_TOTAL_DOCS
+    }
   });
   // Without GROQ_API_KEY chat answers 503 llm_not_configured (uploads and the library still work).
   const llm = env.GROQ_API_KEY
