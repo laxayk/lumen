@@ -14,3 +14,17 @@
   - documents.get, documents.delete (target select), chunks.searchVector, chunks.getWithNeighbours, conversations.get, conversations.delete, messages.listByConversation, citations.listByMessage: each KILLED by 1 to 8 failing tests.
   - chunks.searchText and a second searchVector variant: these have two independent guards (the `chunks.user_id` filter and the owner condition of the join to `documents`), so removing only one is an equivalent mutant by design. The script removes both and both are KILLED.
 - When a summary route exists, add it to `ISOLATION_CASES`; the inventory test will fail until you do.
+
+## Host sizing and memory
+
+- The local embedder (multilingual-e5-small, ONNX in-process) peaks at about **1.3 GB RSS** in a fresh process while ingesting; steady state after a job is lower but the runtime does not return all memory. Plan for **at least 2 GB RAM**.
+- `EMBED_BATCH` (default 8, range 1-32) is the number of passages per embedder call. `EMBED_BATCH=2` lowers the peak noticeably at the cost of slower ingestion. `INGEST_CONCURRENCY` stays at 1.
+- Hosts with less than 1 GB cannot run the embedder at all. A smaller or different embedding model would need a change in `src/embed/` (the dimension is fixed at 384 in the schema); that module is owned by the ingestion developer.
+- Ingestion is protected by a crash-loop guard (a document whose ingestion started more than 2 times is failed with a readable reason) and a wall-clock limit per job (`INGEST_TIMEOUT_MS`, default 120000). The limit cannot interrupt a synchronous CPU loop inside a library call; it only stops waiting for a job that hangs or runs slowly asynchronously.
+
+## Production start
+
+- `npm run start:api` (root) = `npm run db:migrate && tsx src/server.ts` in `apps/api`: migrations run before the server listens, then the API starts. `tsx` is a runtime dependency because the API runs its TypeScript directly (there is no build step).
+- `PORT` is read from the environment. Health check: `GET /health` (200 `{status:"ok",db:"up"|"down"}`).
+- Database: use the Neon connection string with `?sslmode=require`. The pooled host (`-pooler`) is detected and prepared statements are switched off automatically (`DB_PREPARE=true|false` overrides). Migrations should preferably use the direct (non-pooled) URL; the pooled one also works.
+- Required in production: `NODE_ENV=production`, `TRUST_PROXY=2` (Vercel rewrite + Railway), `DATABASE_URL`, `WEB_ORIGIN`, `GROQ_API_KEY`. See `docs/deploy.md`.
