@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
+const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z
@@ -9,6 +9,11 @@ const envSchema = z.object({
     .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// URL'),
   WEB_ORIGIN: z.string().url(),
   GROQ_API_KEY: z.string().optional(),
+  /**
+   * `fake` swaps Groq for a deterministic extractive demo model (development, QA, demos without a key).
+   * Refused when NODE_ENV=production.
+   */
+  LLM_MODE: z.enum(['groq', 'fake']).optional(),
   GROQ_MODEL_MAIN: z.string().default('llama-3.3-70b-versatile'),
   GROQ_MODEL_FAST: z.string().default('llama-3.1-8b-instant'),
   RATE_UPLOAD_PER_MIN: z.coerce.number().int().min(1).default(20),
@@ -38,6 +43,16 @@ const envSchema = z.object({
    */
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info')
+});
+
+const envSchema = baseSchema.superRefine((env, ctx) => {
+  if (env.LLM_MODE === 'fake' && env.NODE_ENV === 'production') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['LLM_MODE'],
+      message: 'the fake demo model must never run in production (unset LLM_MODE or use groq)'
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

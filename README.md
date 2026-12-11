@@ -30,6 +30,7 @@ Edit `.env`:
 | `WEB_ORIGIN`                                  | `http://localhost:3000`                                                                                                                              |
 | `API_URL`                                     | where the Next.js `/api/*` rewrite proxies to (`http://localhost:4000`)                                                                              |
 | `GROQ_API_KEY`                                | free key from console.groq.com. **Optional to start**: without it uploads, library and browsing work, but questions answer `503 llm_not_configured`. |
+| `LLM_MODE`                                    | `fake` = deterministic extractive demo model for development, QA and demos without a key (see below). Never in production: the API refuses to start. |
 | `GROQ_MODEL_MAIN`, `GROQ_MODEL_FAST`          | default `llama-3.3-70b-versatile` and `llama-3.1-8b-instant`                                                                                         |
 | `GATE_MIN_COSINE`                             | relevance gate threshold, default `0.84` (see the gate decision below)                                                                               |
 | `TRUST_PROXY`                                 | number of proxy hops that set `X-Forwarded-For` (behind Vercel + Railway: `2`); default 1 in production, 0 otherwise                                 |
@@ -37,6 +38,8 @@ Edit `.env`:
 | `RATE_*`, `LLM_DAILY_*`, `INGEST_CONCURRENCY` | optional limits, defaults in `.env.example`                                                                                                          |
 
 The first upload downloads the embedding model (about 120 MB) from the Hugging Face hub into `apps/api/.cache/models` (git-ignored); later runs use the cache. There is no `SESSION_SECRET` any more (sessions are random 256-bit tokens stored as SHA-256 hashes). **Set `NODE_ENV=production` on any real host**: it turns on `Secure` cookies and `trust proxy`; the hosted setup (web on Vercel, API on Railway, database on Neon, `NODE_ENV=production`, `TRUST_PROXY=2`) is described in `docs/deploy.md`.
+
+**Demo mode without a Groq key.** Set `LLM_MODE=fake` in `.env` (development only). The API then answers with an extractive stand-in (`apps/api/src/llm/fake.ts`): it copies the best-matching line of a retrieved passage verbatim and cites it, writes a summary from copied sentences, and refuses when no passage matches. Retrieval, the relevance gate and citation verification are the real ones; only the language model is replaced, so answers are not paraphrased or combined. `GET /health` reports `llm: "groq" | "fake" | "none"` and the app shows a "Demo mode" badge when it is `fake`. With `NODE_ENV=production` the API refuses to start with `LLM_MODE=fake`.
 
 Checks: `npm run check` (typecheck, lint, tests). Database-backed tests need a scratch database whose name contains `test`: `TEST_DATABASE_URL=postgres://localhost:5432/lumen_test npm run db:migrate && npm test`.
 

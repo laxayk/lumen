@@ -10,6 +10,6 @@ describe('shared schemas', () => {
   it('validates response shapes', () => {
     expect(apiErrorSchema.safeParse({ error: { code: 'x', message: 'y' } }).success).toBe(true);
     expect(authResponseSchema.safeParse({ user: { id: '1', email: 'a@b.com' } }).success).toBe(true);
-    expect(healthResponseSchema.safeParse({ status: 'ok', db: 'down' }).success).toBe(true);
+    expect(healthResponseSchema.safeParse({ status: 'ok', db: 'down', llm: 'none' }).success).toBe(true);
   });
 });

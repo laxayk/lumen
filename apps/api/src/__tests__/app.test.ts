@@ -28,9 +28,9 @@ describe('api skeleton', () => {
   it('GET /health reports db up and down', async () => {
     const up = await request(build().app).get('/health');
     expect(up.status).toBe(200);
-    expect(healthResponseSchema.parse(up.body)).toEqual({ status: 'ok', db: 'up' });
+    expect(healthResponseSchema.parse(up.body)).toEqual({ status: 'ok', db: 'up', llm: 'none' });
     const down = await request(build(async () => false).app).get('/health');
-    expect(down.body).toEqual({ status: 'ok', db: 'down' });
+    expect(down.body).toEqual({ status: 'ok', db: 'down', llm: 'none' });
   });
 
   it('unknown route returns the standard 404 shape', async () => {

@@ -11,6 +11,7 @@ import type { LibDoc } from '@/lib/library-model';
 import type { Lit } from '../chat/Thread';
 import { Icon } from '../Icon';
 import { Center } from './Center';
+import { DemoBadge } from './DemoBadge';
 import { Sidebar } from './Sidebar';
 import { SourcesPanel, type PanelTab } from './SourcesPanel';
 
@@ -193,6 +194,7 @@ export function AppShell({ user }: { user: User }) {
 
   return (
     <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-mtab={mtab}>
+      <DemoBadge />
       <Sidebar
         user={user}
         docs={docs}

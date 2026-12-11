@@ -7,6 +7,12 @@
 - Migrations (0003 adds a unique live-sha256 index that closes the concurrent-upload race) are applied with `npm run db:migrate` (idempotent; `drizzle/` holds the SQL). `0001_owner_integrity.sql` was reordered by hand so the unique constraints exist before the composite foreign keys that reference them.
 - Guard and limit settings: `RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL`, `INGEST_CONCURRENCY`.
 
+## Demo model (LUM-041)
+
+- `LLM_MODE=fake` replaces Groq with `src/llm/fake.ts`, a deterministic extractive model (same `chat` interface: follow-up rewrite, answer JSON with verbatim quotes, summary/topics/questions JSON). For development, QA and demos without a key only.
+- Safety: the env schema rejects `LLM_MODE=fake` when `NODE_ENV=production` (the API exits with an error naming `LLM_MODE`). `GET /health` returns `llm: "groq" | "fake" | "none"`; the web app shows a "Demo mode: extractive answers, no real language model" badge when it is `fake`. A warning is logged at start.
+- Limits: it cannot paraphrase, combine facts or calculate; question quality is not representative of the real model. Retrieval, gate and verification are the real code paths.
+
 ## Isolation suite and mutation check (LUM-031)
 
 - `src/__tests__/security-isolation.test.ts` enumerates every route registered in the Express app (`helpers/routes.ts` walks `app.router.stack`). A route with a path parameter must have a case in `ISOLATION_CASES`; any other route must be in `NO_ID_ROUTES` with a reason, otherwise the suite fails. User B then calls every id route with user A's ids: each must return the same 404 body as an unknown id, make no LLM call, and leave a full snapshot of A's rows unchanged.

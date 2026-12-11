@@ -307,11 +307,11 @@ describe('CORS and headers', () => {
     expect(nul.headers['access-control-allow-origin']).toBeUndefined();
   });
 
-  it('helmet headers present, no x-powered-by; /health reveals only status+db', async () => {
+  it('helmet headers present, no x-powered-by; /health reveals only status+db+llm kind', async () => {
     const r = await request(mk()).get('/health');
     expect(r.headers['x-powered-by']).toBeUndefined();
     expect(r.headers['x-content-type-options']).toBe('nosniff');
-    expect(Object.keys(r.body).sort()).toEqual(['db', 'status']);
+    expect(Object.keys(r.body).sort()).toEqual(['db', 'llm', 'status']);
   });
 
   it('authenticated JSON carries Cache-Control: no-store (fixed) (back button / shared machine after logout)', async () => {
