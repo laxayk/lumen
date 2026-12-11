@@ -8,8 +8,8 @@ import { makeApp, setCookies } from './helpers/qa2';
 
 let t: Harness;
 const PW = 'correct horse battery';
-const mk = (env: 'test' | 'production' = 'test', over = {}) =>
-  makeApp(t.repos, { env: { WEB_ORIGIN: 'http://localhost:3000', NODE_ENV: env }, ...over });
+const mk = (env: 'test' | 'production' = 'test', over = {}, origin = 'http://localhost:3000') =>
+  makeApp(t.repos, { env: { WEB_ORIGIN: origin, NODE_ENV: env }, ...over });
 const tokenOf = (res: request.Response) =>
   decodeURIComponent(
     setCookies(res)
@@ -28,7 +28,8 @@ afterAll(async () => {
 describe('cookie flags and sessions', () => {
   it('flags: HttpOnly, SameSite=Lax, Path=/, 7-day expiry, no Domain; Secure only in production', async () => {
     const dev = await request(mk()).post('/auth/signup').send({ email: 'flags1@example.test', password: PW });
-    const prod = await request(mk('production'))
+    // Secure only when production AND served over https (a Secure cookie is dropped on plain http://localhost)
+    const prod = await request(mk('production', {}, 'https://lumen.example.test'))
       .post('/auth/signup')
       .send({ email: 'flags2@example.test', password: PW });
     const c = setCookies(dev)[0]!;
@@ -42,7 +43,9 @@ describe('cookie flags and sessions', () => {
     expect(exp).toBeLessThan(7.1 * 86400_000);
     expect(setCookies(prod)[0]).toMatch(/Secure/i);
     // logout clearing cookie keeps the same flags in production
-    expect(setCookies(await request(mk('production')).post('/auth/logout'))[0]).toMatch(/Secure/i);
+    expect(
+      setCookies(await request(mk('production', {}, 'https://lumen.example.test')).post('/auth/logout'))[0]
+    ).toMatch(/Secure/i);
   });
 
   it('session fixation: a cookie chosen by the attacker is never adopted; login issues a fresh token', async () => {

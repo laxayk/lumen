@@ -21,13 +21,15 @@ const ARGON_OPTIONS = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, p
 // Verified against when the email is unknown, so timing does not reveal which emails exist.
 const dummyHashPromise = argon2.hash('lumen-dummy-password', ARGON_OPTIONS);
 
-function cookieOptions(production: boolean): CookieOptions {
-  return { httpOnly: true, sameSite: 'lax', secure: production, path: '/' };
+function cookieOptions(secure: boolean): CookieOptions {
+  return { httpOnly: true, sameSite: 'lax', secure, path: '/' };
 }
 
 export function authRouter(deps: AppDeps): Router {
   const { repos } = deps;
-  const production = deps.env.NODE_ENV === 'production';
+  // Secure cookies only make sense over HTTPS: browsers (Safari, Firefox) drop them on plain http://localhost,
+  // which broke login in the docker-compose run (NODE_ENV=production but served over http://localhost:3000).
+  const secure = deps.env.NODE_ENV === 'production' && deps.env.WEB_ORIGIN.startsWith('https://');
   const router = Router();
 
   const make = (opts: { limit: number; windowMs: number }, kind: 'failed' | 'succeeded', message: string) =>
@@ -61,7 +63,7 @@ export function authRouter(deps: AppDeps): Router {
     const token = generateSessionToken();
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
     await repos.sessions.create(user.id, hashSessionToken(token), expiresAt);
-    res.cookie(SESSION_COOKIE_NAME, token, { ...cookieOptions(production), expires: expiresAt });
+    res.cookie(SESSION_COOKIE_NAME, token, { ...cookieOptions(secure), expires: expiresAt });
   }
 
   router.post('/auth/signup', signupFailLimiter, signupCreateLimiter, async (req, res) => {
@@ -95,7 +97,7 @@ export function authRouter(deps: AppDeps): Router {
       const session = await repos.sessions.resolve(hash);
       if (session) await repos.sessions.delete(session.id, hash);
     }
-    res.clearCookie(SESSION_COOKIE_NAME, cookieOptions(production));
+    res.clearCookie(SESSION_COOKIE_NAME, cookieOptions(secure));
     res.status(204).end();
   });
 

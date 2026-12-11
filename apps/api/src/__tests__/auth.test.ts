@@ -13,10 +13,11 @@ const logger = createLogger('silent', sink);
 
 function appFor(
   nodeEnv: 'test' | 'production' = 'test',
-  authRateLimit?: { limit: number; windowMs: number }
+  authRateLimit?: { limit: number; windowMs: number },
+  origin = 'http://localhost:3000'
 ) {
   return createApp({
-    env: { WEB_ORIGIN: 'http://localhost:3000', NODE_ENV: nodeEnv },
+    env: { WEB_ORIGIN: origin, NODE_ENV: nodeEnv },
     logger,
     checkDb: async () => true,
     repos: t.repos,
@@ -71,11 +72,16 @@ describe('auth API', () => {
     expect(u?.password_hash).toMatch(/^\$argon2id\$/);
   });
 
-  it('cookie is Secure in production', async () => {
-    const res = await request(appFor('production'))
+  it('cookie is Secure in production when the web origin is https, and not over plain http', async () => {
+    const secureRes = await request(appFor('production', undefined, 'https://lumen.example.test'))
       .post('/auth/login')
       .send({ email: 'new.user@example.test', password: creds.password });
-    expect(cookieOf(res)).toMatch(/Secure/i);
+    expect(cookieOf(secureRes)).toMatch(/Secure/i);
+    // docker compose serves production over http://localhost: a Secure cookie would be dropped by the browser
+    const httpRes = await request(appFor('production'))
+      .post('/auth/login')
+      .send({ email: 'new.user@example.test', password: creds.password });
+    expect(cookieOf(httpRes)).not.toMatch(/Secure/i);
   });
 
   it('duplicate signup is 409 email_taken (case-insensitive)', async () => {
