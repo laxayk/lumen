@@ -404,9 +404,11 @@ function SummaryTab({
         <b style={{ fontSize: 14 }} className="truncate">
           {s.documentName}
         </b>
-        <Badge tone="v" icon="spark">
-          AI-generated overview
-        </Badge>
+        {s.status === 'ready' && (
+          <Badge tone="v" icon="spark">
+            AI-generated overview
+          </Badge>
+        )}
       </div>
 
       {s.status === 'ready' && s.overview ? (
