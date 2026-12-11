@@ -18,6 +18,8 @@ const envSchema = z
     RATE_IP_PER_MIN: z.coerce.number().int().min(1).default(300),
     LLM_DAILY_PER_USER: z.coerce.number().int().min(1).default(100),
     LLM_DAILY_GLOBAL: z.coerce.number().int().min(1).default(1000),
+    /** Best raw cosine a passage needs for the relevance gate to let a question through (default 0.84). */
+    GATE_MIN_COSINE: z.coerce.number().min(0).max(1).optional(),
     INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info')
   })

@@ -7,7 +7,7 @@
  * a keyword hit alone is not enough when the vector evidence is below that floor.
  *
  * DEFAULTS ARE PLACEHOLDERS. multilingual-e5 cosines are compressed into a high band (unrelated
- * text often scores ~0.75-0.80), so 0.80 is a starting guess to be tuned on the eval set (LUM-033).
+ * text often scores ~0.75-0.80), so the default 0.84 comes from the real-pipeline eval (apps/api/eval/REPORT.md) and is overridable with GATE_MIN_COSINE.
  */
 import type { RetrievedChunk } from './types.js';
 
@@ -21,7 +21,7 @@ export interface GateConfig {
 }
 
 export const DEFAULT_GATE_CONFIG: GateConfig = {
-  minCosine: 0.8,
+  minCosine: 0.84,
   minCosineWithKeyword: 0,
   closestCount: 5
 };
