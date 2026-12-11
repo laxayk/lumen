@@ -1,3 +1,5 @@
+import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import * as schema from './schema';
 import postgres from 'postgres';
 
 export type Sql = ReturnType<typeof postgres>;
@@ -17,4 +19,10 @@ export async function pingDb(sql: Sql, timeoutMs = 2000): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export type Db = PostgresJsDatabase<typeof schema>;
+
+export function createDb(sql: Sql): Db {
+  return drizzle(sql, { schema });
 }
