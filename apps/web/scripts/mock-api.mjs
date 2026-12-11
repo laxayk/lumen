@@ -244,6 +244,11 @@ function settle(rows) {
     }
   }
 }
+function factsOf(name) {
+  if (/vendor/i.test(name)) return { tablesDetected: 4, injectionCount: 1, hasSummary: true };
+  if (/q3|report/i.test(name)) return { tablesDetected: 38, injectionCount: 0, hasSummary: false };
+  return { tablesDetected: 2, injectionCount: 0, hasSummary: true };
+}
 function dto(r) {
   const t = Date.now() - r.created;
   let progress;
@@ -270,6 +275,7 @@ function dto(r) {
     pages: r.status === 'ready' ? 12 : null,
     summary: null,
     suggestedQuestions: null,
+    ...(r.status === 'ready' ? factsOf(r.name) : {}),
     createdAt: new Date(r.created).toISOString(),
     ...(progress ? { progress } : {})
   };
@@ -303,6 +309,27 @@ async function documents(req, res, u, pathname, query) {
     if (!file) return { fail: () => err(res, 400, 'file_required', 'Attach a file in the "file" field') };
     if (file.data.length > 10 * 1024 * 1024)
       return { fail: () => err(res, 413, 'payload_too_large', 'File is larger than the 10 MB limit') };
+    if (/quota/i.test(file.name))
+      return {
+        fail: () =>
+          err(
+            res,
+            413,
+            'quota_exceeded',
+            'You have used your 200 MB of storage. Delete a document to make room.'
+          )
+      };
+    if (/busy/i.test(file.name))
+      return {
+        fail: () =>
+          send(res, 503, {
+            error: {
+              code: 'service_busy',
+              message: 'Lumen is busy processing other uploads.',
+              retryAfterSeconds: 20
+            }
+          })
+      };
     if (/throttle/i.test(file.name))
       return {
         fail: () =>

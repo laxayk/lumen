@@ -42,6 +42,14 @@ export function mapUploadError(err: unknown, fileName: string): UploadFailure {
         kind: 'message',
         message: 'A new version of this document is still processing. Wait for it to finish.'
       };
+    case err.status === 413 && err.code === 'quota_exceeded':
+      return { kind: 'message', message: err.message };
+    case err.status === 503 && err.code === 'service_busy': {
+      const wait = err.retryAfterSeconds
+        ? ` Try again in ${err.retryAfterSeconds} seconds.`
+        : ' Try again in a moment.';
+      return { kind: 'message', message: `${err.message}${/[.!?]$/.test(err.message) ? '' : '.'}${wait}` };
+    }
     case err.status === 413:
       return { kind: 'message', message: `"${fileName}" is larger than the 10 MB limit.` };
     case err.status === 415:
