@@ -66,4 +66,32 @@ describe('parsePdf', () => {
     await parsePdf(buf);
     expect(buf.length).toBe(len);
   });
+
+  it('records image-only pages inside a text PDF, and rejects when too many are scans', async () => {
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    const make = async (total: number, scanned: Set<number>) => {
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      const img = await doc.embedPng(png);
+      for (let i = 1; i <= total; i++) {
+        const p = doc.addPage([595, 842]);
+        if (scanned.has(i)) p.drawImage(img, { x: 0, y: 0, width: 595, height: 842 });
+        else
+          p.drawText(`Page ${i} has ordinary text content for the test.`, { x: 50, y: 780, size: 11, font });
+      }
+      return new Uint8Array(await doc.save());
+    };
+    const ok = await parsePdf(await make(12, new Set([1, 7])));
+    expect(ok.emptyPages).toEqual([1, 7]);
+    expect(ok.pages).toHaveLength(12);
+    const bad = (await parsePdf(await make(10, new Set([1, 2, 3]))).catch((e: unknown) => e)) as IngestError;
+    expect(bad).toBeInstanceOf(IngestError);
+    expect(bad.code).toBe('scanned');
+    expect(bad.message).toMatch(/3 of 10 pages/);
+    expect((await parsePdf(load('normal-40.pdf'))).emptyPages).toBeUndefined();
+  });
 });

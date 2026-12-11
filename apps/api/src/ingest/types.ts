@@ -35,6 +35,13 @@ export interface Page {
 
 export interface ParsedDocument {
   pages: Page[];
+  /**
+   * 1-based pages that yielded no text (blank pages, or image-only pages inside an otherwise
+   * text PDF). The UI should say "pages 1, 7 had no text". Absent/empty when every page had text.
+   */
+  emptyPages?: number[];
+  /** 1-based pages whose text was partly dropped as unreliable (e.g. rotated text). */
+  lowConfidencePages?: number[];
 }
 
 export interface Chunk {

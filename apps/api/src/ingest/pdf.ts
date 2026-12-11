@@ -10,6 +10,10 @@ import { IngestError, type Block, type ParsedDocument, type Page } from './types
 
 /** A document averaging fewer visible characters per page than this has no usable text layer. */
 const MIN_CHARS_PER_PAGE = 25;
+/** A page with fewer visible characters than this is recorded in `emptyPages`. */
+const MIN_CHARS_ON_PAGE = 3;
+/** Reject when more than this share of pages are image-only. */
+const MAX_SCANNED_PAGE_SHARE = 0.2;
 
 export type PageBuilder = (items: PdfItem[], page: number, pageHeight: number) => Block[];
 
@@ -32,14 +36,28 @@ export async function parsePdf(data: Uint8Array, options: ParsePdfOptions = {}):
   let totalChars = 0;
   let anyImages = false;
   let numPages = 0;
+  const emptyPages: number[] = [];
+  let scannedPages = 0;
   for await (const raw of readPdfPages(data)) {
     numPages++;
     totalChars += visibleChars(raw.items);
     anyImages ||= raw.hasImages;
+    if (visibleChars(raw.items) < MIN_CHARS_ON_PAGE) {
+      emptyPages.push(raw.page);
+      if (raw.hasImages) scannedPages++;
+    }
     pages.push({ page: raw.page, blocks: buildBlocks(raw.items, raw.page, raw.height) });
   }
   if (numPages === 0) throw new IngestError('empty', MSG.empty);
   if (totalChars === 0 && !anyImages) throw new IngestError('empty', MSG.empty);
   if (totalChars / numPages < MIN_CHARS_PER_PAGE) throw new IngestError('scanned', MSG.scanned);
-  return { pages };
+  // Mostly-text PDFs with a few scanned pages are accepted, but a document where more than
+  // MAX_SCANNED_PAGE_SHARE of the pages are image-only would silently miss too much content.
+  if (scannedPages / numPages > MAX_SCANNED_PAGE_SHARE) {
+    throw new IngestError(
+      'scanned',
+      `${scannedPages} of ${numPages} pages have no text layer. Scanned PDFs aren't supported yet.`
+    );
+  }
+  return { pages, ...(emptyPages.length ? { emptyPages } : {}) };
 }
