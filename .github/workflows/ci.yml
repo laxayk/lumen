@@ -1,0 +1,62 @@
+name: CI
+
+# Runs only for changes that land on develop or main (pushes and pull requests targeting them).
+# Feature, bugfix and QA branches do not trigger CI on their own.
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lumen_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # Tests use mocked LLM responses or the fake demo model: no secrets are needed in CI.
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lumen_test
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Cache the embedding model (about 120 MB, used by the retrieval and fake-LLM tests)
+        uses: actions/cache@v4
+        with:
+          path: apps/api/.cache/models
+          key: embedding-model-multilingual-e5-small-v1
+      - run: npm ci
+      - name: Enable the pgvector extension
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -d lumen_test -c 'CREATE EXTENSION IF NOT EXISTS vector'
+      - name: Apply database migrations to the test database
+        run: npm run db:migrate
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/lumen_test
+      - name: Typecheck, lint and tests (api, web, shared)
+        run: npm run check
+      # Browser end-to-end tests run against the mock API; kept separate so failures are easy to read.
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Web end-to-end tests (mock API)
+        run: npm run e2e
+        working-directory: apps/web

@@ -113,7 +113,12 @@ export function createGroqClient(opts: GroqClientOptions): GroqClient {
           model,
           messages: req.messages,
           temperature: req.temperature ?? 0,
-          ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+          // OpenAI's own newer models reject `max_tokens` and want `max_completion_tokens`.
+          ...(req.maxTokens
+            ? baseUrl.includes('api.openai.com')
+              ? { max_completion_tokens: req.maxTokens }
+              : { max_tokens: req.maxTokens }
+            : {}),
           ...(req.json ? { response_format: { type: 'json_object' } } : {}),
           // gpt-oss models reason before answering; reasoning tokens count against max_tokens, so keep it short.
           ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {})

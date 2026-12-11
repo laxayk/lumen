@@ -47,4 +47,4 @@ The brief asks for the CLAUDE.md / main prompts used, plus one place the AI was 
 
 ## What I would still do with more time
 
-Run the real-LLM evaluation (no Groq key was available during development, so answers were verified with an extractive fake model; see the README risks), tune the gate and answer-support thresholds on real outputs, and build/verify the Docker images (no Docker on the development machine).
+Run a larger real-model evaluation (the first real run is in `apps/api/eval/REPORT.md`: 20 cases over 5 public documents, 7 of 7 unanswerable refused, 10 of 12 answerable answered, 100% of citations verified; development used an extractive fake model for most testing, and the real key arrived late), tune the gate and answer-support thresholds on more real outputs, and build/verify the Docker images (no Docker on the development machine). The free Groq tier (about 8000 tokens per minute per model) also limits how many questions the hosted demo can answer per minute.

@@ -9,6 +9,8 @@ const baseSchema = z.object({
     .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// URL'),
   WEB_ORIGIN: z.string().url(),
   GROQ_API_KEY: z.string().optional(),
+  /** Base URL of an OpenAI-compatible Chat Completions API (default: Groq). */
+  LLM_BASE_URL: z.string().url().optional(),
   /**
    * `fake` swaps Groq for a deterministic extractive demo model (development, QA, demos without a key).
    * Refused when NODE_ENV=production.

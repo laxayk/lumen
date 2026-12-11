@@ -48,6 +48,7 @@ function main(): void {
       : env.GROQ_API_KEY
         ? createGroqClient({
             apiKey: env.GROQ_API_KEY,
+            ...(env.LLM_BASE_URL ? { baseUrl: env.LLM_BASE_URL.replace(/\/+$/, '') } : {}),
             mainModel: env.GROQ_MODEL_MAIN,
             fastModel: env.GROQ_MODEL_FAST
           })

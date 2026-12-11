@@ -23,7 +23,10 @@ export function validateLoginPassword(password: string): string | null {
 
 /** Only allow same-site relative redirects after login. */
 export function safeNext(next: string | null | undefined, fallback = '/app'): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return fallback;
+  // Browsers strip tab/newline/CR from URLs, so "/\t/evil.test" would become the protocol-relative "//evil.test".
+  // eslint-disable-next-line no-control-regex
+  if (!next || /[\u0000-\u001f\u007f]/.test(next)) return fallback;
+  if (!next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return fallback;
   return next;
 }
 

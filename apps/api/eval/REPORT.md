@@ -1,8 +1,8 @@
-# Eval report (LUM-033 prep): retrieval and gate on unseen documents
+# Eval report (LUM-033): retrieval, gate and (at the end) a real-LLM run on unseen documents
 
 Run: `npm run eval:download -w @lumen/api && DATABASE_URL=postgres://localhost:5432/lumen_b npm run eval -w @lumen/api`
 Corpus (downloaded, not committed): Common Paper Cloud Service Agreement (CC BY 4.0), NIST Cybersecurity Framework 1.1 (55 p), IRS Publication 15 (59 p, tables), Grundgesetz (German, 51 p), Federal Reserve Annual Report 2023 (222 p, 159 table blocks). 20 cases: 11 answerable/table, 2 follow-ups, 1 aggregation, 7 unanswerable (incl. two hard negatives).
-Real embedder (multilingual-e5-small), real ingestion worker, real pipeline. **LLM was a deterministic extractive FAKE (no Groq key available): answer-quality numbers are NOT meaningful; only the retrieval/gate numbers are.** Rerun with `GROQ_API_KEY` set for the real answered/refused rates.
+Real embedder (multilingual-e5-small), real ingestion worker, real pipeline. **The first sections below used a deterministic extractive FAKE LLM (no key yet): only their retrieval/gate numbers are meaningful. The section "Real-LLM run (Groq, 2026-12-11)" at the end has the real answered/refused rates.**
 Ingest time: 2.6 s (contract), 9.7 s (55 p), 21.8 s (59 p), 12.3 s (51 p), 66 s (222 p).
 
 ## Findings

@@ -157,4 +157,17 @@ describe('groq client', () => {
     expect(text).not.toContain('test-key-123');
     expect(spy).not.toHaveBeenCalled();
   });
+
+  it('works with any OpenAI-compatible endpoint: reasoning_effort only for gpt-oss, max_completion_tokens for api.openai.com', async () => {
+    const gptOss = client([ok('{"a":1}')]);
+    await gptOss.c.chat({ ...req, maxTokens: 50 });
+    expect(gptOss.calls[0]!.body).toMatchObject({ reasoning_effort: 'low', max_tokens: 50 });
+
+    const other = client([ok('hi')], { mainModel: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' });
+    await other.c.chat({ ...req, maxTokens: 50 });
+    const body = other.calls[0]!.body;
+    expect(body).not.toHaveProperty('reasoning_effort');
+    expect(body).not.toHaveProperty('max_tokens');
+    expect(body).toMatchObject({ model: 'gpt-4o-mini', max_completion_tokens: 50 });
+  });
 });
