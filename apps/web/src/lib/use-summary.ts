@@ -17,13 +17,23 @@ export function useSummary(documentId: string | null) {
       return;
     }
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setState({ phase: 'loading' });
-    chatApi.summary(documentId).then(
-      (summary) => !cancelled && setState({ phase: 'done', summary }),
-      () => !cancelled && setState({ phase: 'error' })
-    );
+    // "pending" means the scan/summary has not run yet: look again a few times (3s apart) before giving up.
+    const load = (attempt: number) =>
+      chatApi.summary(documentId).then(
+        (summary) => {
+          if (cancelled) return;
+          setState({ phase: 'done', summary });
+          if (summary.status === 'pending' && attempt < 12)
+            timer = setTimeout(() => void load(attempt + 1), 3000);
+        },
+        () => !cancelled && setState({ phase: 'error' })
+      );
+    void load(0);
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
   }, [documentId]);
 

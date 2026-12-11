@@ -140,11 +140,20 @@ function ErrorCard({ error, onRetry }: { error: ChatError; onRetry: () => void }
     return () => clearInterval(t);
   }, [limited]);
   const notConfigured = error.kind === 'not_configured';
+  const changed = error.kind === 'documents_changed';
   return (
     <article
       className="refusal error"
       role="alert"
-      aria-label={limited ? 'Rate limited' : notConfigured ? 'Answers unavailable' : 'Error'}
+      aria-label={
+        limited
+          ? 'Rate limited'
+          : notConfigured
+            ? 'Answers unavailable'
+            : changed
+              ? 'Documents changed'
+              : 'Error'
+      }
     >
       <div className="head">
         <Icon name="alert" />
@@ -152,7 +161,9 @@ function ErrorCard({ error, onRetry }: { error: ChatError; onRetry: () => void }
           ? 'Lumen is busy right now'
           : notConfigured
             ? "Answers aren't switched on yet"
-            : 'Something went wrong'}
+            : changed
+              ? 'Your documents changed'
+              : 'Something went wrong'}
       </div>
       <p>
         {notConfigured
@@ -163,7 +174,7 @@ function ErrorCard({ error, onRetry }: { error: ChatError; onRetry: () => void }
       </p>
       <div className="sugg">
         <button type="button" onClick={onRetry} disabled={limited && left > 0}>
-          <Icon name="refresh" /> Try again
+          <Icon name="refresh" /> {changed ? 'Ask again' : 'Try again'}
         </button>
       </div>
     </article>

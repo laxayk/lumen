@@ -2,6 +2,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@/lib/api';
+import { useDocFacts } from '@/lib/use-doc-facts';
 import { useLibrary } from '@/lib/use-library';
 import { DeleteDialog, ReplaceDialog, ToastView } from '../library/Dialogs';
 import { getPanel, setPanel } from '@/lib/panel-store';
@@ -24,7 +25,7 @@ export function AppShell({ user }: { user: User }) {
   const router = useRouter();
   const pathname = usePathname();
   const library = useLibrary();
-  const docs = library.items;
+  const docs = useDocFacts(library.items);
   const fileInput = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<LibDoc | null>(null);
