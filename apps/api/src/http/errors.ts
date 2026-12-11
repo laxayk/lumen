@@ -74,6 +74,7 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
     return;
   }
   // Unknown error: log the error object (not the request) and return a generic message.
+  // The logger's `err` serializer drops the message (it may embed document text).
   (req as { log?: { error: (o: unknown, m: string) => void } }).log?.error({ err }, 'unhandled error');
   sendError(res, 500, 'internal_error', 'Something went wrong');
 };
