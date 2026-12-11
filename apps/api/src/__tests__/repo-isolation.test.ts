@@ -73,6 +73,8 @@ describe('chunks: B cannot read or modify A', () => {
     const r = t.repos.chunks;
     expect(await r.get(t.b.id, t.a.chunkId)).toBeUndefined();
     expect(await r.listByDocument(t.b.id, t.a.documentId)).toEqual([]);
+    expect(await r.getWithNeighbours(t.b.id, t.a.documentId, t.a.chunkId)).toBeUndefined();
+    expect(await r.getWithNeighbours(t.a.id, t.a.documentId, t.a.chunkId)).toHaveLength(1);
     expect(await r.countByDocument(t.b.id, t.a.documentId)).toBe(0);
     expect(await r.deleteByDocument(t.b.id, t.a.documentId)).toBe(0);
     expect(await r.countByDocument(t.a.id, t.a.documentId)).toBe(1);
