@@ -22,8 +22,16 @@ function looksLikeText(buf: Buffer): boolean {
   // A truncated multi-byte char at the cut is fine; decode leniently and count replacements.
   const decoded = new TextDecoder('utf-8').decode(sample);
   let bad = 0;
-  for (const ch of decoded) if (ch === '�') bad++;
-  return bad <= 2;
+  let control = 0;
+  let total = 0;
+  for (const ch of decoded) {
+    total++;
+    if (ch === '\uFFFD') bad++;
+    const c = ch.codePointAt(0) ?? 0;
+    // C0 controls other than tab, LF, FF and CR mean binary data, not text.
+    if (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0c && c !== 0x0d) control++;
+  }
+  return bad <= 2 && control <= Math.floor(total / 100);
 }
 
 /**
