@@ -1,0 +1,122 @@
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import type { Db } from '../db/client';
+import { notFound } from '../http';
+import { chunks, documents } from '../db/schema';
+
+export type ChunkRow = Omit<typeof chunks.$inferSelect, 'tsv' | 'embedding'>;
+export type ChunkHit = ChunkRow & { score: number };
+
+export type NewChunk = {
+  position: number;
+  page?: number | null;
+  section?: string | null;
+  kind: 'text' | 'table';
+  content: string;
+  embedding: number[];
+};
+
+export type SearchOptions = { limit?: number; documentIds?: string[] };
+
+const cols = {
+  id: chunks.id,
+  documentId: chunks.documentId,
+  userId: chunks.userId,
+  isCurrent: chunks.isCurrent,
+  position: chunks.position,
+  page: chunks.page,
+  section: chunks.section,
+  kind: chunks.kind,
+  content: chunks.content
+};
+
+/** Split free text into safe tokens (letters/digits of any script) for an OR tsquery. */
+export function toOrTsQuery(text: string): string | null {
+  const tokens = [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 32);
+  return tokens.length > 0 ? tokens.join(' | ') : null;
+}
+
+export function chunksRepo(db: Db) {
+  return {
+    /** The document must belong to the user, otherwise nothing is written (404). */
+    async insertMany(userId: string, documentId: string, rows: NewChunk[]): Promise<number> {
+      if (rows.length === 0) return 0;
+      const [doc] = await db
+        .select({ isCurrent: documents.isCurrent })
+        .from(documents)
+        .where(and(eq(documents.userId, userId), eq(documents.id, documentId)))
+        .limit(1);
+      if (!doc) throw notFound('Document not found');
+      await db
+        .insert(chunks)
+        .values(rows.map((r) => ({ ...r, userId, documentId, isCurrent: doc.isCurrent })));
+      return rows.length;
+    },
+    async get(userId: string, id: string): Promise<ChunkRow | undefined> {
+      const [row] = await db
+        .select(cols)
+        .from(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.id, id)))
+        .limit(1);
+      return row;
+    },
+    async listByDocument(userId: string, documentId: string): Promise<ChunkRow[]> {
+      return db
+        .select(cols)
+        .from(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId)))
+        .orderBy(asc(chunks.position));
+    },
+    async countByDocument(userId: string, documentId: string): Promise<number> {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId)));
+      return row?.n ?? 0;
+    },
+    /** Remove partial chunks of a failed ingest. */
+    async deleteByDocument(userId: string, documentId: string): Promise<number> {
+      const rows = await db
+        .delete(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId)))
+        .returning({ id: chunks.id });
+      return rows.length;
+    },
+    /** Cosine similarity (1 = identical) over the user's current chunks only. */
+    async searchVector(userId: string, embedding: number[], opts: SearchOptions = {}): Promise<ChunkHit[]> {
+      const vec = JSON.stringify(embedding);
+      const score = sql<number>`1 - (${chunks.embedding} <=> ${vec}::vector)`;
+      return db
+        .select({ ...cols, score })
+        .from(chunks)
+        .where(
+          and(
+            eq(chunks.userId, userId),
+            eq(chunks.isCurrent, true),
+            opts.documentIds ? inArray(chunks.documentId, opts.documentIds) : undefined
+          )
+        )
+        .orderBy(sql`${chunks.embedding} <=> ${vec}::vector`)
+        .limit(opts.limit ?? 20);
+    },
+    /** Keyword search (OR of the query's words) over the user's current chunks only. */
+    async searchText(userId: string, query: string, opts: SearchOptions = {}): Promise<ChunkHit[]> {
+      const q = toOrTsQuery(query);
+      if (!q) return [];
+      const tsq = sql`to_tsquery('simple', ${q})`;
+      const score = sql<number>`ts_rank_cd(${chunks.tsv}, ${tsq})`;
+      return db
+        .select({ ...cols, score })
+        .from(chunks)
+        .where(
+          and(
+            eq(chunks.userId, userId),
+            eq(chunks.isCurrent, true),
+            sql`${chunks.tsv} @@ ${tsq}`,
+            opts.documentIds ? inArray(chunks.documentId, opts.documentIds) : undefined
+          )
+        )
+        .orderBy(sql`${score} desc`)
+        .limit(opts.limit ?? 20);
+    }
+  };
+}

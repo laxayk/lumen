@@ -1,0 +1,189 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  vector
+} from 'drizzle-orm/pg-core';
+
+/** Embedding size of multilingual-e5-small (decision D3). */
+export const EMBEDDING_DIMENSIONS = 384;
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => 'bytea'
+});
+
+const tsvector = customType<{ data: string }>({
+  dataType: () => 'tsvector'
+});
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  createdAt: createdAt()
+});
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    /** SHA-256 of the cookie token, never the token itself. */
+    id: text('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull()
+  },
+  (t) => [index('sessions_user_id_idx').on(t.userId)]
+);
+
+export const documents = pgTable(
+  'documents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    version: integer('version').notNull().default(1),
+    isCurrent: boolean('is_current').notNull().default(false),
+    status: text('status', { enum: ['processing', 'ready', 'failed'] })
+      .notNull()
+      .default('processing'),
+    error: text('error'),
+    sha256: text('sha256').notNull(),
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    pages: integer('pages'),
+    /** Original file (<= 10 MB). Nullable: dropped when a version is superseded. */
+    file: bytea('file'),
+    summary: text('summary'),
+    suggestedQuestions: jsonb('suggested_questions').$type<string[]>(),
+    injectionFlags: jsonb('injection_flags').$type<unknown[]>(),
+    createdAt: createdAt()
+  },
+  (t) => [
+    index('documents_user_id_idx').on(t.userId),
+    index('documents_user_sha256_idx').on(t.userId, t.sha256),
+    unique('documents_user_name_version_uq').on(t.userId, t.name, t.version),
+    check('documents_status_chk', sql`${t.status} in ('processing','ready','failed')`),
+    check('documents_size_chk', sql`${t.size} >= 0 and ${t.size} <= 10485760`)
+  ]
+);
+
+export const chunks = pgTable(
+  'chunks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    /** Denormalised so every search filters on user_id without a join. */
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Mirrors documents.is_current; flipped in the same transaction as the document. */
+    isCurrent: boolean('is_current').notNull().default(false),
+    /** Order of the chunk inside its document. */
+    position: integer('position').notNull().default(0),
+    page: integer('page'),
+    section: text('section'),
+    kind: text('kind', { enum: ['text', 'table'] })
+      .notNull()
+      .default('text'),
+    content: text('content').notNull(),
+    embedding: vector('embedding', { dimensions: EMBEDDING_DIMENSIONS }).notNull(),
+    /** Generated full-text vector. 'simple' config: documents may be in any language. */
+    tsv: tsvector('tsv').generatedAlwaysAs(sql`to_tsvector('simple', content)`)
+  },
+  (t) => [
+    index('chunks_document_id_idx').on(t.documentId),
+    index('chunks_user_current_idx').on(t.userId, t.isCurrent),
+    index('chunks_embedding_hnsw_idx').using('hnsw', t.embedding.op('vector_cosine_ops')),
+    index('chunks_tsv_gin_idx').using('gin', t.tsv),
+    check('chunks_kind_chk', sql`${t.kind} in ('text','table')`)
+  ]
+);
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull().default('Untitled'),
+    /** Empty array = ask across all of the user's documents. */
+    scopeDocumentIds: uuid('scope_document_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    createdAt: createdAt()
+  },
+  (t) => [index('conversations_user_id_idx').on(t.userId)]
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['user', 'assistant'] }).notNull(),
+    status: text('status', { enum: ['ok', 'refused', 'removed'] })
+      .notNull()
+      .default('ok'),
+    /** Cleared (empty string) when the answer's source document is deleted. */
+    content: text('content').notNull(),
+    model: text('model'),
+    createdAt: createdAt()
+  },
+  (t) => [
+    index('messages_conversation_idx').on(t.conversationId, t.createdAt),
+    index('messages_user_id_idx').on(t.userId),
+    check('messages_role_chk', sql`${t.role} in ('user','assistant')`),
+    check('messages_status_chk', sql`${t.status} in ('ok','refused','removed')`)
+  ]
+);
+
+export const messageCitations = pgTable(
+  'message_citations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    messageId: uuid('message_id')
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    /** SET NULL (not cascade): replacing a version drops its chunks but old answers keep their citation. */
+    chunkId: uuid('chunk_id').references(() => chunks.id, { onDelete: 'set null' }),
+    docName: text('doc_name').notNull(),
+    docVersion: integer('doc_version').notNull(),
+    page: integer('page'),
+    /** Quoted snippet. Removed with the document (cascade). */
+    quote: text('quote').notNull()
+  },
+  (t) => [
+    index('message_citations_message_idx').on(t.messageId),
+    index('message_citations_document_idx').on(t.documentId),
+    index('message_citations_user_id_idx').on(t.userId)
+  ]
+);

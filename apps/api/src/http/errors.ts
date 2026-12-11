@@ -6,7 +6,8 @@ export class HttpError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
-    message: string
+    message: string,
+    public readonly documentId?: string
   ) {
     super(message);
     this.name = 'HttpError';
@@ -20,8 +21,14 @@ export const unauthorized = (message = 'Authentication required') =>
 export const notFound = (message = 'Not found') => new HttpError(404, 'not_found', message);
 export const conflict = (message: string, code = 'conflict') => new HttpError(409, code, message);
 
-export function sendError(res: Response, status: number, code: string, message: string): void {
-  const body: ApiError = { error: { code, message } };
+export function sendError(
+  res: Response,
+  status: number,
+  code: string,
+  message: string,
+  documentId?: string
+): void {
+  const body: ApiError = { error: { code, message, ...(documentId ? { documentId } : {}) } };
   res.status(status).json(body);
 }
 
@@ -52,7 +59,7 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, next) 
     return;
   }
   if (err instanceof HttpError) {
-    sendError(res, err.status, err.code, err.message);
+    sendError(res, err.status, err.code, err.message, err.documentId);
     return;
   }
   if (err instanceof ZodError) {

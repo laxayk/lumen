@@ -1,7 +1,8 @@
 import { createApp } from './app';
 import { EnvError, loadEnv } from './config';
-import { createSql, pingDb } from './db';
+import { createDb, createSql, pingDb } from './db';
 import { createLogger } from './logger';
+import { createRepos } from './repo';
 
 function main(): void {
   let env;
@@ -16,7 +17,7 @@ function main(): void {
   }
   const logger = createLogger(env.LOG_LEVEL);
   const sql = createSql(env.DATABASE_URL);
-  const app = createApp({ env, logger, checkDb: () => pingDb(sql) });
+  const app = createApp({ env, logger, checkDb: () => pingDb(sql), repos: createRepos(createDb(sql)) });
   const server = app.listen(env.PORT, () => logger.info({ port: env.PORT }, 'api listening'));
 
   const shutdown = (): void => {

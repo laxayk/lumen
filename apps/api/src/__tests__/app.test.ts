@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { apiErrorSchema, healthResponseSchema } from '@lumen/shared';
 import { createApp } from '../app';
 import { createLogger } from '../logger';
+import type { Repos } from '../repo';
 
 function build(checkDb: () => Promise<boolean> = async () => true) {
   const lines: string[] = [];
@@ -14,7 +15,12 @@ function build(checkDb: () => Promise<boolean> = async () => true) {
     }
   });
   const logger = createLogger('info', sink);
-  const app = createApp({ env: { WEB_ORIGIN: 'http://localhost:3000', NODE_ENV: 'test' }, logger, checkDb });
+  const app = createApp({
+    env: { WEB_ORIGIN: 'http://localhost:3000', NODE_ENV: 'test' },
+    logger,
+    checkDb,
+    repos: {} as Repos
+  });
   return { app, lines };
 }
 
