@@ -9,7 +9,8 @@ config({ path: fileURLToPath(new URL('../../../../../.env', import.meta.url)), q
 
 /** Tests only ever touch a database whose name contains "test". */
 export function testDatabaseUrl(): string {
-  const url = process.env.TEST_DATABASE_URL ?? 'postgres://localhost:5432/lumen_test';
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) throw new Error('TEST_DATABASE_URL is not set (see vitest.global-setup.ts).');
   const name = new URL(url).pathname.slice(1);
   if (!name.includes('test')) {
     throw new Error(`Refusing to run tests against database "${name}": its name must contain "test".`);

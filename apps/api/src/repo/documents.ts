@@ -36,7 +36,17 @@ export type NewDocument = {
 };
 
 export type DocumentPatch = Partial<
-  Pick<DocumentRow, 'status' | 'error' | 'pages' | 'summary' | 'suggestedQuestions' | 'injectionFlags'>
+  Pick<
+    DocumentRow,
+    | 'status'
+    | 'error'
+    | 'pages'
+    | 'emptyPages'
+    | 'lowConfidencePages'
+    | 'summary'
+    | 'suggestedQuestions'
+    | 'injectionFlags'
+  >
 >;
 
 export function documentsRepo(db: Db) {
@@ -113,6 +123,15 @@ export function documentsRepo(db: Db) {
         .select(metaColumns)
         .from(documents)
         .where(and(eq(documents.userId, userId), eq(documents.status, 'processing')));
+    },
+    /** Count one more ingestion start for a document still processing; returns the new count. */
+    async incrementAttempts(userId: string, id: string): Promise<number | undefined> {
+      const [row] = await db
+        .update(documents)
+        .set({ ingestAttempts: sql`${documents.ingestAttempts} + 1` })
+        .where(and(eq(documents.userId, userId), eq(documents.id, id), eq(documents.status, 'processing')))
+        .returning({ n: documents.ingestAttempts });
+      return row?.n;
     },
     /**
      * System-level (all users): ids of documents stuck in 'processing'. Used ONLY by the boot-time

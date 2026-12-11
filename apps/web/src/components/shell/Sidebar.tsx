@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Conversation } from '@lumen/shared';
 import { authApi, type User } from '@/lib/api';
 import { docMeta, type LibDoc } from '@/lib/library-model';
+import { pagesWarning } from '@/lib/pages-warning';
 import { displayNameFromEmail, initialsFromEmail } from '@/lib/validation';
 import { Icon } from '../Icon';
 import { ThemeToggle } from '../ThemeToggle';
@@ -70,13 +71,7 @@ export function Sidebar({
         </kbd>
       </button>
 
-      <button
-        type="button"
-        className="dropzone"
-        onClick={onPickFiles}
-        aria-label="Add documents: drop files or click to browse"
-        style={{ textAlign: 'left' }}
-      >
+      <button type="button" className="dropzone" onClick={onPickFiles} style={{ textAlign: 'left' }}>
         <div className="orbmini">
           <Icon name="upload" />
         </div>
@@ -122,7 +117,24 @@ export function Sidebar({
         <span>Library</span>
         <span>{docs.length}</span>
       </div>
-      <div className="doclist" role="list" aria-busy={!loaded}>
+      <div className="doclist" role={docs.length > 0 ? 'list' : undefined} aria-busy={!loaded}>
+        {!loaded &&
+          [0, 1, 2].map((i) => (
+            <div key={i} className="spot doc" aria-hidden="true">
+              <div className="row">
+                <div className="skel" style={{ width: 30, height: 34 }} />
+                <div style={{ flex: 1, display: 'grid', gap: 6 }}>
+                  <div className="skel" style={{ height: 12, width: '70%' }} />
+                  <div className="skel" style={{ height: 10, width: '45%' }} />
+                </div>
+              </div>
+            </div>
+          ))}
+        {loaded && docs.length === 0 && (
+          <p style={{ color: 'var(--faint)', fontSize: 12.5, padding: '2px 6px' }}>
+            Nothing here yet. Your documents will appear here, private to you.
+          </p>
+        )}
         {docs.map((d) => (
           <SpotCard
             key={d.id}
@@ -192,6 +204,18 @@ export function Sidebar({
                   Ready
                 </Badge>
                 {d.version > 1 && <Badge tone="v">v{d.version}</Badge>}
+                {!!d.tables && <Badge>Tables detected · {d.tables}</Badge>}
+                {!!d.injection && (
+                  <Badge tone="warn" icon="alert">
+                    Instruction-like text found
+                  </Badge>
+                )}
+              </div>
+            )}
+            {d.status === 'ready' && pagesWarning(d.emptyPages ?? [], d.lowConfidencePages ?? []) && (
+              <div className="doc-note" style={{ color: 'var(--warn)' }}>
+                <Icon name="alert" style={{ marginTop: 2 }} />
+                <span>{pagesWarning(d.emptyPages ?? [], d.lowConfidencePages ?? [])}</span>
               </div>
             )}
             {d.updating && (

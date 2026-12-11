@@ -174,7 +174,10 @@ export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
 
       <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: 13 }}>
         {copy.swap[0]}{' '}
-        <Link href={copy.swap[2]} style={{ color: 'var(--violet)' }}>
+        <Link
+          href={copy.swap[2]}
+          style={{ color: 'var(--violet)', textDecoration: 'underline', textUnderlineOffset: 3 }}
+        >
           {copy.swap[1]}
         </Link>
       </div>

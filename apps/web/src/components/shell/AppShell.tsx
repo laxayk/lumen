@@ -2,6 +2,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@/lib/api';
+import { useDocFacts } from '@/lib/use-doc-facts';
 import { useLibrary } from '@/lib/use-library';
 import { DeleteDialog, ReplaceDialog, ToastView } from '../library/Dialogs';
 import { getPanel, setPanel } from '@/lib/panel-store';
@@ -9,6 +10,7 @@ import { useChat } from '@/lib/use-chat';
 import { useSummary } from '@/lib/use-summary';
 import type { LibDoc } from '@/lib/library-model';
 import type { Lit } from '../chat/Thread';
+import { Icon } from '../Icon';
 import { Center } from './Center';
 import { Sidebar } from './Sidebar';
 import { SourcesPanel, type PanelTab } from './SourcesPanel';
@@ -23,11 +25,12 @@ export function AppShell({ user }: { user: User }) {
   const router = useRouter();
   const pathname = usePathname();
   const library = useLibrary();
-  const docs = library.items;
+  const docs = useDocFacts(library.items);
   const fileInput = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<LibDoc | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [mtab, setMtab] = useState<'chat' | 'library' | 'sources'>('chat'); // phones: which pane is showing
 
   const paramsRef = useRef(params);
   paramsRef.current = params;
@@ -70,6 +73,7 @@ export function AppShell({ user }: { user: User }) {
 
   const openSources = useCallback(() => {
     setTab('sources');
+    setMtab('sources');
     if (getPanel() === 'collapsed') setPanel('open');
   }, []);
 
@@ -153,6 +157,7 @@ export function AppShell({ user }: { user: User }) {
   }, []);
 
   const selectDoc = (id: string) => {
+    setMtab('chat');
     if (activeDocId === id) {
       setActiveDocId(null);
       chat.setScope(null);
@@ -188,7 +193,7 @@ export function AppShell({ user }: { user: User }) {
       : [];
 
   return (
-    <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
+    <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'} data-mtab={mtab}>
       <Sidebar
         user={user}
         docs={docs}
@@ -197,9 +202,15 @@ export function AppShell({ user }: { user: User }) {
         onSelectDoc={selectDoc}
         conversations={chat.conversations}
         activeConversationId={chat.activeId}
-        onOpenConversation={(id) => void chat.open(id)}
+        onOpenConversation={(id) => {
+          setMtab('chat');
+          void chat.open(id);
+        }}
         onDeleteConversation={(id) => void chat.remove(id)}
-        onNewChat={chat.newChat}
+        onNewChat={() => {
+          setMtab('chat');
+          chat.newChat();
+        }}
         onPickFiles={() => fileInput.current?.click()}
         onReplace={(d) => {
           replaceTarget.current = d;
@@ -246,6 +257,25 @@ export function AppShell({ user }: { user: User }) {
         onRetrySummary={() => void summary.retry()}
         onAsk={askScoped}
       />
+      <nav className="tabbar" aria-label="Sections">
+        {(
+          [
+            ['chat', 'Chat', 'msg'],
+            ['library', 'Library', 'layers'],
+            ['sources', 'Sources', 'quote']
+          ] as const
+        ).map(([id, label, icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={mtab === id ? 'page' : undefined}
+            onClick={() => setMtab(id)}
+          >
+            <Icon name={icon} />
+            {label}
+          </button>
+        ))}
+      </nav>
       <input
         ref={fileInput}
         type="file"

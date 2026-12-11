@@ -18,6 +18,24 @@ export type NewMessage = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * The documents/chunks an answer cited disappeared or were swapped (replace, delete) between
+ * retrieval and saving. Nothing was written; the caller may retry against the current version.
+ */
+export class SourcesChanged extends Error {
+  constructor() {
+    super('cited sources changed while answering');
+    this.name = 'SourcesChanged';
+  }
+}
+
+function isForeignKeyViolation(err: unknown): boolean {
+  for (const e of [err, (err as { cause?: unknown })?.cause]) {
+    if ((e as { code?: string } | undefined)?.code === '23503') return true;
+  }
+  return false;
+}
+
 export type ExchangeInput = {
   question: string;
   assistant: Omit<NewMessage, 'role'>;
@@ -61,7 +79,14 @@ export function messagesRepo(db: Db) {
           .limit(1)
           .for('update');
         if (!conv) throw notFound('Conversation not found');
-        if (input.citations.length > 0) await assertCitationsOwned(tx, userId, input.citations);
+        if (input.citations.length > 0) {
+          try {
+            await assertCitationsOwned(tx, userId, input.citations);
+          } catch (err) {
+            if ((err as { status?: number }).status === 404) throw new SourcesChanged();
+            throw err;
+          }
+        }
         const patch: { title?: string; scopeDocumentIds?: string[] } = {};
         if (input.title) patch.title = input.title;
         if (input.scopeDocumentIds) {
@@ -104,13 +129,21 @@ export function messagesRepo(db: Db) {
             createdAt: new Date(t0 + 1)
           })
           .returning();
-        const cites =
-          input.citations.length > 0
-            ? await tx
+        let cites: CitationRow[] = [];
+        if (input.citations.length > 0) {
+          try {
+            // A savepoint keeps the outer transaction usable if a cited document vanished just now.
+            cites = await tx.transaction((sp) =>
+              sp
                 .insert(messageCitations)
                 .values(input.citations.map((c) => ({ ...c, userId, messageId: assistant!.id })))
                 .returning()
-            : [];
+            );
+          } catch (err) {
+            if (isForeignKeyViolation(err)) throw new SourcesChanged();
+            throw err;
+          }
+        }
         return { user: user!, assistant: assistant!, citations: cites };
       });
     },
