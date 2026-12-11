@@ -17,3 +17,7 @@ npm run check
 `DELETE /documents/:id` runs in one transaction. It removes the file, chunks, embeddings, full-text vectors, summary, suggested questions, content hash and citations (including quoted snippets), and every other version stored under the same name. Chat answers that cited the document are kept as placeholders (status `removed`, text cleared), conversation titles that depended on it reset to "Untitled", and its id is dropped from conversation scopes. Any running ingestion job is cancelled first. A post-delete leak test runs in CI.
 
 Limit: the database provider (e.g. Neon) may keep backups for a short window that we do not control.
+
+## Decision note: newer versions replace older ones
+
+Uploading a file whose name already exists returns `409 replace_required`. The client then calls `POST /documents/:id/replace` (next version, same name) or re-uploads with `?keepBoth=true` (stored as "name (2).ext"). A new version is ingested as not current, so the old one keeps answering until the new one is ready. Then one transaction deletes the old version's chunks and file and flips the new one to current; a failed replacement leaves the old version untouched. Old chat answers keep their citations, labelled with the version they cited.
