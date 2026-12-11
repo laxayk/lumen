@@ -5,6 +5,9 @@ import type { Logger } from 'pino';
 import type { Env } from './config';
 import { errorHandler, notFoundHandler } from './http';
 import { createHttpLogger } from './logger';
+import type { GateConfig } from './rag/gate';
+import type { ChatLlm } from './rag/generate';
+import type { EmbedQuery } from './rag/retrieve';
 import { createGuards, type Guards } from './limits';
 import { noopIngestionQueue, type IngestionQueue } from './jobs/ingestion-queue';
 import type { Repos } from './repo';
@@ -24,6 +27,11 @@ export interface AppDeps {
   ingestion?: IngestionQueue;
   /** Rate limits and LLM cost guards (defaults from env-less DEFAULT_LIMITS). */
   guards?: Guards;
+  /** Groq client (or a mock). Absent = chat returns 503 llm_not_configured. */
+  llm?: ChatLlm;
+  /** Query embedder (real: embedQuery from ./embed). */
+  embedQuery?: EmbedQuery;
+  gate?: Partial<GateConfig>;
 }
 
 /** Deps after defaults are applied; this is what routers receive. */

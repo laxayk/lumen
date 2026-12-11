@@ -1,7 +1,7 @@
 import { Writable } from 'node:stream';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { chunkContextSchema } from '@lumen/shared';
+import { contextResponseSchema } from '@lumen/shared';
 import { createApp } from '../app';
 import { createLogger } from '../logger';
 import { axisVector, createHarness, type Harness } from './helpers/harness';
@@ -55,32 +55,32 @@ describe('GET /documents/:id/chunks/:chunkId/context', () => {
   it('returns previous, cited and next chunk in order with the cited one marked', async () => {
     const res = await ctx('A', docId, ids[1]!);
     expect(res.status).toBe(200);
-    const body = chunkContextSchema.parse(res.body);
-    expect(body).toMatchObject({ documentId: docId, documentName: 'ctx.pdf', version: 1 });
-    expect(body.chunks.map((c) => c.position)).toEqual([0, 1, 2]);
-    expect(body.chunks.map((c) => c.cited)).toEqual([false, true, false]);
+    const body = contextResponseSchema.parse(res.body);
+    expect(body.chunks.map((c) => c.id)).toEqual([ids[0], ids[1], ids[2]]);
+    expect(body.chunks.map((c) => c.isCited)).toEqual([false, true, false]);
+    expect(body.chunks.map((c) => c.page)).toEqual([1, 2, 3]);
     expect(res.body).not.toHaveProperty('chunks.0.embedding');
   });
 
   it('first and last chunks return only the existing neighbour', async () => {
     const first = await ctx('A', docId, ids[0]!);
-    expect(first.body.chunks.map((c: { position: number }) => c.position)).toEqual([0, 1]);
-    expect(first.body.chunks[0].cited).toBe(true);
+    expect(first.body.chunks.map((c: { page: number }) => c.page)).toEqual([1, 2]);
+    expect(first.body.chunks[0].isCited).toBe(true);
     const last = await ctx('A', docId, ids[3]!);
-    expect(last.body.chunks.map((c: { position: number }) => c.position)).toEqual([2, 3]);
-    expect(last.body.chunks[1].cited).toBe(true);
+    expect(last.body.chunks.map((c: { page: number }) => c.page)).toEqual([3, 4]);
+    expect(last.body.chunks[1].isCited).toBe(true);
   });
 
   it('keeps tables as tables (rows and header text intact)', async () => {
     const res = await ctx('A', docId, ids[2]!);
     const table = res.body.chunks.find((c: { kind: string }) => c.kind === 'table');
-    expect(table).toMatchObject({ text: 'Region | Q3\nEMEA | $31.7M', section: '§ 9.2', cited: true });
+    expect(table).toMatchObject({ text: 'Region | Q3\nEMEA | $31.7M', section: '§ 9.2', isCited: true });
   });
 
   it('single passage endpoint returns just the chunk', async () => {
     const res = await t.asUserA(request(app).get(`/documents/${docId}/chunks/${ids[1]}`));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ id: ids[1], position: 1, text: 'chunk 1' });
+    expect(res.body).toMatchObject({ id: ids[1], page: 2, text: 'chunk 1' });
   });
 
   it('is 404 for foreign documents and chunks, mismatched ids, junk ids and anonymous callers', async () => {

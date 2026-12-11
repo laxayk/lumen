@@ -234,6 +234,15 @@ export class IngestionWorker implements IngestionQueue {
     const done = await repos.documents.update(userId, documentId, { pages: totalPages });
     if (!done) throw new Cancelled();
     const activated = await repos.documents.activateVersion(userId, documentId);
-    if (!activated) throw new Cancelled();
+    if (!activated) {
+      // Deleted meanwhile, or a newer version superseded this one: never leave it half-live.
+      if (await repos.documents.get(userId, documentId)) {
+        throw new IngestError(
+          'unsupported',
+          'A newer version of this document was uploaded, so this one was not used.'
+        );
+      }
+      throw new Cancelled();
+    }
   }
 }

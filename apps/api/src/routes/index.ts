@@ -1,6 +1,7 @@
 import type { Router } from 'express';
 import type { ResolvedDeps } from '../app';
 import { authRouter } from './auth';
+import { conversationsRouter } from './conversations';
 import { documentsRouter } from './documents';
 import { healthRouter } from './health';
 
@@ -11,6 +12,7 @@ import { healthRouter } from './health';
 export const routerFactories: Array<(deps: ResolvedDeps) => Router> = [
   healthRouter,
   authRouter,
-  documentsRouter
+  documentsRouter,
+  conversationsRouter
   // documents, chat ... are added here by their tickets
 ];
