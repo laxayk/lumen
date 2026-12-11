@@ -56,7 +56,7 @@ How the build is organised when several AI agents work in parallel:
 - **Commits** by the repository owner only; agents never set `--author`, change git config, or add co-author/generated-by lines.
 - **Integration points are explicit.** The API contract (errors `{ error: { code, message } }`, auth routes, cookie `lumen_session`) lives in `packages/shared`; the ingestion types live in `apps/api/src/ingest/types.ts`; `createApp()` mounts routers from a registry so adding a route is a one-line change.
 - **QA agents** verify against each ticket's Given/When/Then scenarios, run the suites, try to break isolation (two-user checks, mutation check: remove a `user_id` filter and confirm a test fails), and check the bigger picture against `plan/BRIEF.md`. A ticket is not Done until QA has no open findings.
-- **Local environment.** No Docker here. Dev database: Homebrew Postgres 16 + pgvector on localhost:5432 (macOS user, no password), one database per developer (`lumen_a`, `lumen_b`, plus `_test`). Never share databases between agents. Embedding model files are cached in a gitignored folder.
+- **Local environment.** No Docker here. Dev database: Homebrew Postgres 18 + pgvector (pgvector 1.0.0 only ships for PG 18/19; production Neon supports 18) on localhost:5432 (macOS user, no password), one database per developer (`lumen_a`, `lumen_b`, plus `_test`). Never share databases between agents. Embedding model files are cached in a gitignored folder.
 
 ## Working with AI (process rules learned the hard way)
 
