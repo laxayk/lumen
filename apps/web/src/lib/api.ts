@@ -1,0 +1,60 @@
+// Thin typed client for the Lumen API. The browser only calls same-origin /api/*
+// (Next rewrites it to the Express API), so the httpOnly session cookie stays first-party.
+// TODO: swap these local types for the zod schemas in packages/shared once they land.
+
+export type User = { id: string; email: string };
+export type AuthResponse = { user: User };
+export type ApiErrorBody = { error: { code: string; message: string } };
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function parseErrorBody(status: number, body: unknown): ApiError {
+  if (typeof body === 'object' && body !== null && 'error' in body) {
+    const e = (body as { error?: { code?: unknown; message?: unknown } }).error;
+    if (e && typeof e.code === 'string' && typeof e.message === 'string') {
+      return new ApiError(status, e.code, e.message);
+    }
+  }
+  return new ApiError(status, 'unknown_error', 'Something went wrong. Please try again.');
+}
+
+export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, headers, ...rest } = init;
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...rest,
+      credentials: 'same-origin',
+      headers: { ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      body: json !== undefined ? JSON.stringify(json) : rest.body
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'network_error',
+      'Could not reach the server. Check your connection and try again.'
+    );
+  }
+  if (res.status === 204) return undefined as T;
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw parseErrorBody(res.status, body);
+  return body as T;
+}
+
+export const authApi = {
+  signup: (email: string, password: string) =>
+    api<AuthResponse>('/auth/signup', { method: 'POST', json: { email, password } }),
+  login: (email: string, password: string) =>
+    api<AuthResponse>('/auth/login', { method: 'POST', json: { email, password } }),
+  logout: () => api<void>('/auth/logout', { method: 'POST' }),
+  me: () => api<AuthResponse>('/me')
+};
