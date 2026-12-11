@@ -1,0 +1,91 @@
+/**
+ * Local embedding service (LUM-013, decision D3).
+ *
+ * multilingual-e5-small runs in-process via @huggingface/transformers (quantised ONNX).
+ * Vectors are 384-dim and L2-normalised, so cosine similarity == dot product.
+ * E5 needs "passage: " / "query: " prefixes; they are added here so callers never forget.
+ * The model is lazy-loaded once. Document text is never logged.
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { env, pipeline, AutoTokenizer } from '@huggingface/transformers';
+
+export const EMBED_MODEL = 'Xenova/multilingual-e5-small';
+export const EMBED_DIMS = 384;
+/** Hard model limit (tokens, incl. special tokens, and the prefix). */
+export const EMBED_MAX_TOKENS = 512;
+const DEFAULT_BATCH = 16;
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+// apps/api/.cache is gitignored. Override with EMBED_CACHE_DIR (e.g. a baked path in Docker).
+env.cacheDir = process.env.EMBED_CACHE_DIR ?? path.resolve(here, '../../.cache/models');
+
+type Extractor = (
+  texts: string[],
+  opts: { pooling: 'mean'; normalize: boolean }
+) => Promise<{ tolist(): number[][] }>;
+
+let extractorPromise: Promise<Extractor> | undefined;
+let tokenizerPromise: Promise<Tokenizer> | undefined;
+type Tokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>;
+
+function getExtractor(): Promise<Extractor> {
+  extractorPromise ??= pipeline('feature-extraction', EMBED_MODEL, { dtype: 'q8' }).then(
+    (p) => p as unknown as Extractor
+  );
+  // allow retry if loading failed (e.g. offline)
+  extractorPromise.catch(() => {
+    extractorPromise = undefined;
+  });
+  return extractorPromise;
+}
+
+/** The embedder's own tokenizer, shared with the chunker so token counts agree. */
+export function getTokenizer(): Promise<Tokenizer> {
+  tokenizerPromise ??= AutoTokenizer.from_pretrained(EMBED_MODEL);
+  tokenizerPromise.catch(() => {
+    tokenizerPromise = undefined;
+  });
+  return tokenizerPromise;
+}
+
+/** Count tokens the way the embedder will (content only, no special tokens). */
+export async function countTokens(text: string): Promise<number> {
+  const tok = await getTokenizer();
+  return (tok.encode(text, { add_special_tokens: false }) as number[]).length;
+}
+
+async function embedWithPrefix(
+  prefix: string,
+  texts: string[],
+  batchSize = DEFAULT_BATCH
+): Promise<number[][]> {
+  if (texts.length === 0) return [];
+  const extract = await getExtractor();
+  const out: number[][] = [];
+  for (let i = 0; i < texts.length; i += batchSize) {
+    const batch = texts.slice(i, i + batchSize).map((t) => prefix + t);
+    const tensor = await extract(batch, { pooling: 'mean', normalize: true });
+    out.push(...tensor.tolist());
+  }
+  return out;
+}
+
+/** Embed document chunks. Order of results matches order of inputs. */
+export function embedPassages(texts: string[], batchSize?: number): Promise<number[][]> {
+  return embedWithPrefix('passage: ', texts, batchSize);
+}
+
+/** Embed one user question. */
+export async function embedQuery(text: string): Promise<number[]> {
+  const [v] = await embedWithPrefix('query: ', [text]);
+  if (!v) throw new Error('Embedding returned no vector');
+  return v;
+}
+
+/** Cosine similarity for already-normalised vectors. */
+export function dot(a: number[], b: number[]): number {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += (a[i] ?? 0) * (b[i] ?? 0);
+  return s;
+}
