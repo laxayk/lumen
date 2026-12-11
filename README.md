@@ -2,7 +2,7 @@
 
 Chat with your documents, with sources you can check. Built from scratch (no RAG framework, no "chat with your docs" template) for the Virallens take-home: TypeScript everywhere, Next.js + Tailwind frontend, Express API, Postgres + pgvector, local embeddings, Groq for the LLM.
 
-- **Deployed app:** _pending: URL goes here when the deployment ticket (LUM-035) is done_
+- **Deployed app:** https://web-production-9aeff591.up.railway.app (Railway: Postgres with pgvector, the API and the web app as three services; real Groq models on a free key with tight rate limits, see "Language model" below). It may be paused to save usage; if it does not load, use the local run below.
 - **Demo video:** _pending_
 - **AI setup and the "AI was wrong" story:** [`docs/AI_SETUP.md`](docs/AI_SETUP.md) (raw logs in [`docs/ai-log/`](docs/ai-log/))
 - Plain-language summary of the six worries this product is built around: a wrong answer is worse than no answer; documents are private; newer versions replace older ones; long PDFs full of tables; documents are written by others; delete means gone.
