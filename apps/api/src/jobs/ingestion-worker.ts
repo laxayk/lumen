@@ -170,20 +170,14 @@ export class IngestionWorker implements IngestionQueue {
     const file = await repos.documents.getFile(userId, documentId);
     if (!file) throw new IngestError('corrupt', 'The stored file is missing. Please upload it again.');
 
+    let coverage: { emptyPages: number[]; lowConfidencePages: number[] } = {
+      emptyPages: [],
+      lowConfidencePages: []
+    };
     this.setProgress(k, { stage: 'parsing', page: null, totalPages: null, label: 'Reading the document' });
     const parsed = await (this.o.parse ?? defaultParser)(new Uint8Array(file), doc.mime);
-    // TODO(coverage): persist parsed.emptyPages / parsed.lowConfidencePages (documents has no column
-    // for them yet; needs a schema change). For now only the counts are logged, never any text.
-    if (parsed.emptyPages?.length || parsed.lowConfidencePages?.length) {
-      this.o.logger.info(
-        {
-          documentId,
-          emptyPages: parsed.emptyPages?.length ?? 0,
-          lowConfidencePages: parsed.lowConfidencePages?.length ?? 0
-        },
-        'parser reported coverage warnings'
-      );
-    }
+    // Pages the parser could not read are stored with the document so the UI can say so.
+    coverage = { emptyPages: parsed.emptyPages ?? [], lowConfidencePages: parsed.lowConfidencePages ?? [] };
     this.checkCancelled(k);
     const totalPages = parsed.pages.length;
 
@@ -235,7 +229,7 @@ export class IngestionWorker implements IngestionQueue {
       if ((err as { status?: number }).status === 404) throw new Cancelled();
       throw err;
     }
-    const done = await repos.documents.update(userId, documentId, { pages: totalPages });
+    const done = await repos.documents.update(userId, documentId, { pages: totalPages, ...coverage });
     if (!done) throw new Cancelled();
     const activated = await repos.documents.activateVersion(userId, documentId);
     if (!activated) {

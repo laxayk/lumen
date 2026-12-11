@@ -145,7 +145,10 @@ export const documentSummarySchema = z.object({
     pages: z.number().int(),
     tablesDetected: z.number().int(),
     version: z.number().int(),
-    uploadedAt: z.string()
+    uploadedAt: z.string(),
+    /** Pages that could not be read (same values as the document fields of the same name). */
+    emptyPages: z.array(z.number().int()).optional(),
+    lowConfidencePages: z.array(z.number().int()).optional()
   })
 });
 export type DocumentSummary = z.infer<typeof documentSummarySchema>;
@@ -159,3 +162,20 @@ export const rateLimitedErrorSchema = z.object({
     retryAfterSeconds: z.number().int().nonnegative()
   })
 });
+
+/**
+ * Error codes the message endpoint can return (HTTP status in brackets), besides generic 400/401/404:
+ * rate_limited [429], daily_limit_reached [429], service_busy [503], daily_budget_exhausted [503],
+ * llm_not_configured [503], llm_unavailable [503], documents_changed [409].
+ * `documents_changed`: the documents changed while answering; nothing was saved, ask again.
+ */
+export const CHAT_ERROR_CODES = [
+  'rate_limited',
+  'daily_limit_reached',
+  'service_busy',
+  'daily_budget_exhausted',
+  'llm_not_configured',
+  'llm_unavailable',
+  'documents_changed'
+] as const;
+export type ChatErrorCode = (typeof CHAT_ERROR_CODES)[number];
