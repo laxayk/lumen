@@ -212,4 +212,71 @@ describe('chunkDocument', () => {
       expect(chunks.map((c) => c.text).join('').length).toBeGreaterThan(text.length * 0.99);
     }
   }, 120_000);
+
+  it('merges a tiny heading-only chunk into the following chunk of the same page', () => {
+    const chunks = chunkDocument(
+      docOf(
+        [{ kind: 'text', text: 'FAQ' }],
+        [
+          { kind: 'text', text: 'FAQ' },
+          { kind: 'table', header: 'Q | A', text: 'Q | A\nHours | 9 to 5' }
+        ]
+      )
+    );
+    // page 1 has nothing to merge into: the heading stays; on page 2 it becomes the table caption
+    expect(chunks.map((c) => [c.page, c.kind, c.text.split('\n')[0]])).toEqual([
+      [1, 'text', 'FAQ'],
+      [2, 'table', 'FAQ']
+    ]);
+    expect(chunks[1]!.text).toBe('FAQ\nQ | A\nHours | 9 to 5');
+    const prose = chunkDocument(
+      docOf([
+        { kind: 'text', text: 'FAQ' },
+        {
+          kind: 'text',
+          text: 'Answers about opening hours and refunds are collected here for convenience.',
+          section: 'Hours'
+        }
+      ])
+    );
+    expect(prose).toHaveLength(1); // a section-less heading joins the next chunk and takes its section
+    expect(prose[0]).toMatchObject({ section: 'Hours' });
+    expect(prose[0]!.text.startsWith('FAQ\nAnswers')).toBe(true);
+    const labelled = chunkDocument(
+      docOf([
+        { kind: 'text', text: 'Short note', section: 'A' },
+        { kind: 'text', text: 'Another section with enough words to stand on its own here.', section: 'B' }
+      ])
+    );
+    expect(labelled).toHaveLength(2); // different sections are never blended
+  });
+
+  it('prepends a short caption line to every chunk of the table that follows', () => {
+    const header = 'Month | Sales';
+    const rows = Array.from({ length: 200 }, (_, i) => `M${i} | ${i * 10}`);
+    const chunks = chunkDocument(
+      docOf([
+        {
+          kind: 'text',
+          text: 'Long introductory paragraph about the region. It ends here.\nQuarterly detail (Europe)'
+        },
+        { kind: 'table', header, text: [header, ...rows].join('\n') }
+      ]),
+      { targetTokens: 100, maxTokens: 150 }
+    );
+    const tables = chunks.filter((c) => c.kind === 'table');
+    expect(tables.length).toBeGreaterThan(2);
+    for (const c of tables) {
+      expect(c.text.startsWith(`Quarterly detail (Europe)\n${header}\n`)).toBe(true);
+      expect(c.tokenCount).toBeLessThanOrEqual(150);
+    }
+    // a sentence is not mistaken for a caption
+    const noCaption = chunkDocument(
+      docOf([
+        { kind: 'text', text: 'This is a full sentence.' },
+        { kind: 'table', header, text: `${header}\nA | 1` }
+      ])
+    );
+    expect(noCaption.find((c) => c.kind === 'table')!.text.startsWith(header)).toBe(true);
+  });
 });

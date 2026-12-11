@@ -19,6 +19,8 @@ export interface ChunkOptions {
   overlapTokens?: number;
   maxTokens?: number;
   countTokens?: TokenCounter;
+  /** Text chunks below this many tokens are merged into the following chunk of the page. Default 30. */
+  minChunkTokens?: number;
 }
 
 interface Resolved {
@@ -26,6 +28,7 @@ interface Resolved {
   overlap: number;
   max: number;
   count: TokenCounter;
+  minChunk: number;
 }
 
 interface Unit {
@@ -73,7 +76,8 @@ function* chunkIter(doc: ParsedDocument, options: ChunkOptions): Generator<Chunk
     target,
     overlap: Math.min(options.overlapTokens ?? 50, Math.floor(target / 2)),
     max,
-    count: options.countTokens ?? estimateTokens
+    count: options.countTokens ?? estimateTokens,
+    minChunk: options.minChunkTokens ?? 30
   };
   if (o.target < 1 || o.max < 1) throw new Error('chunk sizes must be positive');
 
@@ -86,19 +90,85 @@ function* chunkIter(doc: ParsedDocument, options: ChunkOptions): Generator<Chunk
         runs[runs.length - 1] = { ...prev, text: `${prev.text}\n${b.text}` };
       } else runs.push(b);
     }
-    for (const b of runs) {
-      const texts = b.kind === 'table' ? chunkTable(b, o) : chunkText(b.text, o);
+    // A short heading/caption line right before a table ("Quarterly detail (Europe)") is
+    // repeated at the top of every chunk of that table so the rows are not orphaned from it.
+    const captions: (string | undefined)[] = runs.map((b, i) =>
+      b.kind === 'table' && runs[i - 1]?.kind === 'text' ? captionOf(runs[i - 1]?.text ?? '') : undefined
+    );
+    const absorbed = runs.map((b, i) => {
+      const next = captions[i + 1];
+      return (
+        b.kind === 'text' && next !== undefined && b.text.split('\n').filter((l) => l.trim()).length === 1
+      );
+    });
+    const pageChunks: Chunk[] = [];
+    runs.forEach((b, i) => {
+      if (absorbed[i]) return; // the whole block was just the caption
+      const texts = b.kind === 'table' ? chunkTable(b, o, captions[i]) : chunkText(b.text, o);
       for (const text of texts) {
-        yield {
+        pageChunks.push({
           text,
           page: page.page,
           ...(b.section !== undefined ? { section: b.section } : {}),
           kind: b.kind,
           tokenCount: o.count(text)
-        };
+        });
       }
-    }
+    });
+    yield* mergeTiny(pageChunks, o);
   }
+}
+
+/** Last line of a text block if it looks like a caption/heading (short, not a sentence). */
+function captionOf(text: string): string | undefined {
+  const last = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .pop();
+  if (!last || last.length > 100) return undefined;
+  if (/[.!?;,]$/.test(last) && !/^(table|figure|exhibit|schedule|chart)\b/i.test(last)) return undefined;
+  return last;
+}
+
+/** Merges chunks smaller than `minChunk` tokens into their neighbour on the same page. */
+function mergeTiny(chunks: Chunk[], o: Resolved): Chunk[] {
+  const out: Chunk[] = [];
+  let carry: Chunk | undefined;
+  const join2 = (a: Chunk, b: Chunk): Chunk | undefined => {
+    // never blend two different sections (a section-less tiny chunk may join any)
+    if (a.section !== undefined && a.section !== b.section) return undefined;
+    const text = `${a.text}\n${b.text}`;
+    const tokens = o.count(text);
+    if (tokens > o.max) return undefined;
+    const section = b.section ?? a.section;
+    return {
+      text,
+      page: b.page,
+      ...(section !== undefined ? { section } : {}),
+      kind: b.kind,
+      tokenCount: tokens
+    };
+  };
+  for (const c of chunks) {
+    let cur = c;
+    if (carry) {
+      // tiny prose joins the next PROSE chunk only; tables get captions through captionOf()
+      const merged = cur.kind === 'text' ? join2(carry, cur) : undefined;
+      if (merged) cur = merged;
+      else out.push(carry);
+      carry = undefined;
+    }
+    if (cur.kind === 'text' && cur.tokenCount < o.minChunk) carry = cur;
+    else out.push(cur);
+  }
+  if (carry) {
+    const prev = out[out.length - 1];
+    const merged = prev && prev.kind === 'text' ? join2(prev, carry) : undefined;
+    if (merged) out[out.length - 1] = merged;
+    else out.push(carry);
+  }
+  return out;
 }
 
 // ---------- prose ----------
@@ -216,17 +286,18 @@ function chunkText(text: string, o: Resolved): string[] {
 
 // ---------- tables ----------
 
-function chunkTable(block: Block, o: Resolved): string[] {
+function chunkTable(block: Block, o: Resolved, caption?: string): string[] {
   const lines = block.text.split('\n').filter((l) => l.trim() !== '');
   const header = block.header;
   const rows = header && lines[0] === header ? lines.slice(1) : lines;
-  const headerTokens = header ? o.count(header) + 1 : 0;
+  const lead = [caption, header].filter((x): x is string => !!x);
+  const headerTokens = lead.length ? o.count(lead.join('\n')) + 1 : 0;
   const out: string[] = [];
   let cur: string[] = [];
   let curTokens = headerTokens;
 
   const flush = () => {
-    if (cur.length) out.push(header ? [header, ...cur].join('\n') : cur.join('\n'));
+    if (cur.length) out.push([...lead, ...cur].join('\n'));
     cur = [];
     curTokens = headerTokens;
   };
