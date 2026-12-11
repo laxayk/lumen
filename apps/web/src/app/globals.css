@@ -14,7 +14,7 @@
   --text: #eceef6;
   --text2: #c4c8d8;
   --muted: #9096ab;
-  --faint: #5f647a;
+  --faint: #7a8097; /* design had #5f647a (3.4:1); raised to pass WCAG AA */
   --indigo: #7c83ff;
   --violet: #b18cff;
   --amber: #ffb36b;
@@ -46,12 +46,12 @@
   --text: #14151d;
   --text2: #2f3243;
   --muted: #656a80;
-  --faint: #9a9eb0;
+  --faint: #686d82; /* design had #9a9eb0 (2.4:1); raised to pass WCAG AA */
   --indigo: #5b62e6;
-  --violet: #8a5cf0;
+  --violet: #6a3fd0; /* design had #8a5cf0 (4.0:1 on the page bg); darkened for WCAG AA text */
   --amber: #e8872c;
   --good: #18a366;
-  --bad: #d6384d;
+  --bad: #b82a40; /* design had #d6384d; darkened for WCAG AA */
   --warn: #c88a00;
   --cool: #3d7fd6;
   --glow-a: rgba(91, 98, 230, 0.1);
@@ -906,6 +906,143 @@
     align-items: flex-start;
   }
 
+  /* Skeleton loaders */
+  .skel {
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--surface3);
+  }
+  .skel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+    transform: translateX(-100%);
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  [data-theme='light'] .skel::after {
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+  }
+  @keyframes shimmer {
+    to {
+      transform: translateX(100%);
+    }
+  }
+  .mobile-only {
+    display: none;
+  }
+  .tabbar {
+    display: none;
+    grid-template-columns: repeat(3, 1fr);
+    border-top: 1px solid var(--line);
+    background: var(--bg2);
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+    flex: none;
+  }
+  .tabbar button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 4px;
+    border-radius: 8px;
+  }
+  .tabbar button .icon {
+    font-size: 20px;
+  }
+  .tabbar button[aria-current='page'] {
+    color: var(--amber);
+  }
+  .tabbar button[aria-current='page'] .icon {
+    filter: drop-shadow(0 0 8px rgba(255, 179, 107, 0.7));
+  }
+  [data-theme='light'] .tabbar button[aria-current='page'] {
+    color: #a85a08;
+  }
+
+  /* Phones (screen 09): three panes become three tabs, Chat / Library / Sources */
+  @media (max-width: 767px) {
+    .app.app {
+      display: flex;
+      flex-direction: column;
+      transition: none;
+    }
+    .app > .pane {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      border: 0;
+    }
+    .app[data-mtab='chat'] > .center,
+    .app[data-mtab='library'] > .sidebar,
+    .app[data-mtab='sources'] > .sources {
+      display: flex;
+    }
+    .app[data-sidebar='closed'] .sidebar {
+      visibility: visible;
+      padding: 14px;
+    }
+    .app .tabbar {
+      display: grid;
+    }
+    .rail {
+      display: none !important;
+    }
+    .desktop-only {
+      display: none !important;
+    }
+    .mobile-only {
+      display: inline-flex;
+    }
+    .app .topbar {
+      padding: 0 14px;
+    }
+    .app .thread {
+      padding: 0 14px;
+      gap: 16px;
+    }
+    .app .chat {
+      padding-top: 16px;
+    }
+    .app .composer-wrap {
+      padding: 0 12px 10px;
+    }
+    .app .composer-hint {
+      display: none;
+    }
+    .app .answer {
+      padding: 16px 16px 12px;
+    }
+    .app .answer p {
+      font-size: 14px;
+    }
+    .app .msg-user {
+      max-width: 88%;
+    }
+    .toast {
+      bottom: 84px;
+      right: 12px;
+      left: 12px;
+      max-width: none;
+    }
+    .dragveil {
+      display: none;
+    }
+    .empty h2 {
+      font-size: 22px;
+    }
+    .vs {
+      grid-template-columns: 1fr;
+    }
+    .vs > div:nth-child(2) {
+      display: none;
+    }
+  }
+
   /* Orb (empty state) */
   .orb-wrap {
     position: relative;
@@ -1175,8 +1312,10 @@
     overflow: hidden;
     transition: grid-template-columns 0.28s ease;
   }
-  html[data-panel='collapsed'] .app {
-    --rp: 56px;
+  @media (min-width: 768px) {
+    html[data-panel='collapsed'] .app {
+      --rp: 56px;
+    }
   }
   .app[data-sidebar='closed'] {
     --sb: 0px;
@@ -1469,23 +1608,25 @@
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.015), transparent);
     overflow: auto;
   }
-  html[data-panel='collapsed'] .sources {
-    padding: 0;
-    overflow: hidden;
-  }
-  html[data-panel='collapsed'] .sources > *:not(.rail) {
-    /* !important: Tailwind utilities (flex, ...) on children live in a later layer and would win */
-    display: none !important;
-  }
-  .rail {
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 0;
-  }
-  html[data-panel='collapsed'] .rail {
-    display: flex;
+  @media (min-width: 768px) {
+    html[data-panel='collapsed'] .sources {
+      padding: 0;
+      overflow: hidden;
+    }
+    html[data-panel='collapsed'] .sources > *:not(.rail) {
+      /* !important: Tailwind utilities (flex, ...) on children live in a later layer and would win */
+      display: none !important;
+    }
+    .rail {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 0;
+    }
+    html[data-panel='collapsed'] .rail {
+      display: flex;
+    }
   }
   .railtxt {
     writing-mode: vertical-rl;
@@ -1643,6 +1784,7 @@
 
 /* Reduced motion: no breathing/rotating/pulsing, no cursor-follow glow (the pointer listener is also off). */
 @media (prefers-reduced-motion: reduce) {
+  .skel::after,
   .orb,
   .thinking .orb,
   .orb-wrap::before,

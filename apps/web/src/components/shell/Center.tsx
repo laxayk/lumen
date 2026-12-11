@@ -8,6 +8,7 @@ import { Composer } from '../chat/Composer';
 import { ScopeMenu } from '../chat/ScopeMenu';
 import { Thread, type Lit } from '../chat/Thread';
 import { Icon } from '../Icon';
+import { Brand } from '../Logo';
 import { useHtmlAttr } from '../useHtmlAttr';
 import { Badge } from '../ui';
 
@@ -71,9 +72,12 @@ export function Center({
   return (
     <main className="pane center" id="main">
       <div className="topbar">
+        <span className="mobile-only">
+          <Brand href="/app" />
+        </span>
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn desktop-only"
           title="Show or hide library"
           aria-label="Show or hide library"
           aria-expanded={sidebarOpen}
@@ -81,15 +85,20 @@ export function Center({
         >
           <Icon name="menu" />
         </button>
-        <h1 className="truncate" style={{ maxWidth: 260 }}>
+        <h1 className="truncate desktop-only" style={{ maxWidth: 260 }}>
           {chat.conversation?.title ?? 'New chat'}
         </h1>
-        <ScopeMenu variant="chip" scope={chat.scope} docs={docs} onChange={onScope} disabled={busy} />
+        <span className="desktop-only">
+          <ScopeMenu variant="chip" scope={chat.scope} docs={docs} onChange={onScope} disabled={busy} />
+        </span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
-          <Badge icon="lock">Only you can see this</Badge>
+          <Badge icon="lock">
+            <span className="desktop-only">Only you can see this</span>
+            <span className="mobile-only">Private</span>
+          </Badge>
           <button
             type="button"
-            className="icon-btn"
+            className="icon-btn desktop-only"
             title="Show or hide sources panel (])"
             aria-label="Show or hide sources panel"
             aria-keyshortcuts="]"
@@ -99,13 +108,23 @@ export function Center({
           >
             <Icon name="panel" />
           </button>
-          <button type="button" className="icon-btn" title="More" aria-label="More" disabled>
+          <button type="button" className="icon-btn desktop-only" title="More" aria-label="More" disabled>
             <Icon name="moreh" />
           </button>
         </span>
       </div>
 
-      {!empty ? (
+      {chat.loading && chat.messages.length === 0 ? (
+        <div className="chat" aria-busy="true" aria-label="Loading conversation">
+          <div className="thread">
+            <div
+              className="skel"
+              style={{ height: 42, width: '55%', alignSelf: 'flex-end', borderRadius: 16 }}
+            />
+            <div className="skel" style={{ height: 130, borderRadius: 18 }} />
+          </div>
+        </div>
+      ) : !empty ? (
         <Thread
           messages={chat.messages}
           pending={chat.pending}
