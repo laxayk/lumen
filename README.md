@@ -9,7 +9,7 @@ Chat with your documents, with sources you can check. Built from scratch (no RAG
 
 ## 1. Run it
 
-### Local development (verified)
+### Local development
 
 Requirements: Node 22+, PostgreSQL 16+ with the `pgvector` extension (the project is developed against PostgreSQL 18), about 2 GB of free RAM (see "Memory" below).
 
