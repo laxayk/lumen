@@ -12,7 +12,7 @@
 - **In progress:** none
 - **In review:** LUM-010, LUM-013, LUM-015, LUM-017, LUM-027, LUM-028, LUM-030, LUM-032, LUM-033, LUM-036, LUM-037, LUM-038
 - **Blocked:** none
-- **Deadline:** 2026-12-12 06:26 UTC (11:56 IST), about **12.6 h** from now ⚠ P0 estimate is close to or above the time left: cut P1/P2 first, or ask Annu for more time
+- **Deadline:** 2026-12-12 06:26 UTC (11:56 IST), about **12.6 h** from now ⚠ P0 estimate is close to or above the time left: cut P1/P2 first, or ask the Virallens talent team for more time
 
 ## By epic
 
