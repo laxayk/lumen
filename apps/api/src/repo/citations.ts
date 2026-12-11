@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { notFound } from '../http';
-import { documents, messageCitations, messages } from '../db/schema';
+import { chunks, documents, messageCitations, messages } from '../db/schema';
 
 export type CitationRow = typeof messageCitations.$inferSelect;
 
@@ -31,6 +31,18 @@ export function citationsRepo(db: Db) {
         .from(documents)
         .where(and(eq(documents.userId, userId), inArray(documents.id, docIds)));
       if (owned.length !== docIds.length) throw notFound('Document not found');
+      // A cited chunk must be the user's own AND belong to the cited document.
+      const chunkIds = [...new Set(rows.flatMap((r) => (r.chunkId ? [r.chunkId] : [])))];
+      if (chunkIds.length > 0) {
+        const found = await db
+          .select({ id: chunks.id, documentId: chunks.documentId })
+          .from(chunks)
+          .where(and(eq(chunks.userId, userId), inArray(chunks.id, chunkIds)));
+        const docOf = new Map(found.map((c) => [c.id, c.documentId]));
+        for (const r of rows) {
+          if (r.chunkId && docOf.get(r.chunkId) !== r.documentId) throw notFound('Passage not found');
+        }
+      }
       return db
         .insert(messageCitations)
         .values(rows.map((r) => ({ ...r, userId, messageId })))

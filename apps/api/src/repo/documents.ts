@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { chunks, conversations, documents, messageCitations, messages } from '../db/schema';
 
@@ -108,11 +108,26 @@ export function documentsRepo(db: Db) {
     async activateVersion(userId: string, id: string): Promise<DocumentMeta | undefined> {
       return db.transaction(async (tx) => {
         const [target] = await tx
-          .select({ name: documents.name })
+          .select({ name: documents.name, version: documents.version })
           .from(documents)
           .where(and(eq(documents.userId, userId), eq(documents.id, id)))
           .limit(1);
         if (!target) return undefined;
+        // Refuse a stale activation (e.g. a re-queued job for an old version): a newer, non-failed
+        // version of the same name exists, and activating this one would destroy it.
+        const [newer] = await tx
+          .select({ id: documents.id })
+          .from(documents)
+          .where(
+            and(
+              eq(documents.userId, userId),
+              eq(documents.name, target.name),
+              gt(documents.version, target.version),
+              ne(documents.status, 'failed')
+            )
+          )
+          .limit(1);
+        if (newer) return undefined;
         const older = await tx
           .select({ id: documents.id })
           .from(documents)

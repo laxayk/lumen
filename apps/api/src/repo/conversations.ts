@@ -3,6 +3,8 @@ import type { Db } from '../db/client';
 import { notFound } from '../http';
 import { conversations, documents } from '../db/schema';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export type ConversationRow = typeof conversations.$inferSelect;
 
 export function conversationsRepo(db: Db) {
@@ -13,6 +15,8 @@ export function conversationsRepo(db: Db) {
       input: { title?: string; scopeDocumentIds?: string[] } = {}
     ): Promise<ConversationRow> {
       const scope = [...new Set(input.scopeDocumentIds ?? [])];
+      // A malformed id can never be a document: 404, not a raw database error.
+      if (scope.some((id) => !UUID.test(id))) throw notFound('Document not found');
       if (scope.length > 0) {
         const owned = await db
           .select({ id: documents.id })
