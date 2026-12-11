@@ -1,0 +1,9 @@
+{
+  "name": "@lumen/web",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "typecheck": "echo 'web typecheck: set up in LUM-004'",
+    "test": "echo 'web tests: set up in LUM-004'"
+  }
+}
