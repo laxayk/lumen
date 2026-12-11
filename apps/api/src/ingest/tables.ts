@@ -36,6 +36,11 @@ const MIN_TABLE_ROWS = 3;
 const NUMERIC = /^[(\-−–+$€£¥]?\s*\d[\d,.\s]*[)%]?\s*[A-Za-z%$€£]{0,3}$/;
 
 const isNumeric = (s: string) => NUMERIC.test(s.trim());
+/** Years (2023, 2021/22), fiscal years (FY23) and quarters/halves (Q1, H2) label columns; they are not data. */
+const PERIOD = /^((19|20)\d{2}([/-](\d{2}|\d{4}))?|FY\s?'?\d{2,4}|Q[1-4]|H[12])$/i;
+const isPeriodLabel = (s: string) => PERIOD.test(s.trim());
+/** A cell that is a data value: numeric and not a period label. */
+const isDataNumber = (s: string) => isNumeric(s) && !isPeriodLabel(s);
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 function isTabularLine(l: Line): boolean {
@@ -198,7 +203,7 @@ export function createTableAwareBuilder() {
         header = carry.header;
         // drop a repeated header row
         if (header && formatted[0] === header) body = formatted.slice(1);
-      } else if (!(cellRows[0] ?? []).some(isNumeric)) {
+      } else if (!(cellRows[0] ?? []).some(isDataNumber)) {
         header = formatted[0];
       }
       const textLines = header && !(body[0] === header) ? [header, ...body] : body;

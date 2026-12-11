@@ -88,7 +88,7 @@ describe('QA wave 1: table extraction', () => {
 
   // DEFECT: a header row made of years ("2021 | 2022") counts as "numeric", so no header is
   // recorded and continuation pages have no column labels.
-  it.fails('records a year-only header row (Metric | 2021 | 2022 | 2023) as the table header', async () => {
+  it('records a year-only header row (Metric | 2021 | 2022 | 2023) as the table header', async () => {
     const pdf = await build((doc, f, b) => {
       const p = doc.addPage([595, 842]);
       row(p, b, ['Metric', '2021', '2022', '2023'], XS, 780, [1, 2, 3]);

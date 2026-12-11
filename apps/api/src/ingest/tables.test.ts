@@ -75,4 +75,37 @@ describe('table-aware extraction', () => {
     });
     expect(doc.pages[0]!.blocks.map((b) => b.kind)).toEqual(['text']);
   });
+
+  it('a year-only header row is recorded and carried (and re-prepended in every chunk)', async () => {
+    const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+    const { chunkDocument } = await import('./chunker.js');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const xs = [50, 200, 300, 400, 500];
+    const put = (p: ReturnType<typeof doc.addPage>, cells: string[], y: number) =>
+      cells.forEach((c, i) => {
+        const w = font.widthOfTextAtSize(c, 10);
+        p.drawText(c, { x: i === 0 ? xs[0]! : xs[i + 1]! - 14 - w, y, size: 10, font, color: rgb(0, 0, 0) });
+      });
+    for (let pg = 0; pg < 2; pg++) {
+      const p = doc.addPage([595, 842]);
+      let y = 780;
+      if (pg === 0) {
+        put(p, ['Metric', '2021', '2022', '2023'], y);
+        y -= 18;
+      }
+      for (let r = 0; r < 38; r++, y -= 18) put(p, [`Item ${pg}-${r}`, '100', '110', '120'], y);
+    }
+    const parsed = await parsePdf(new Uint8Array(await doc.save()));
+    const header = 'Metric | 2021 | 2022 | 2023';
+    const tbs = parsed.pages.flatMap((p) => p.blocks.filter((b) => b.kind === 'table'));
+    expect(tbs).toHaveLength(2);
+    expect(tbs.map((t) => t.header)).toEqual([header, header]);
+    expect(tbs[1]!.continued).toBe(true);
+    const chunks = chunkDocument(parsed, { targetTokens: 120, maxTokens: 150 }).filter(
+      (c) => c.kind === 'table'
+    );
+    expect(chunks.length).toBeGreaterThan(2);
+    for (const c of chunks) expect(c.text.split('\n')[0]).toBe(header);
+  });
 });
