@@ -170,5 +170,25 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     res.json(toDocumentDto(doc, ingestion.progress?.(user.id, doc.id)));
   });
 
+  /**
+   * Hard delete (plan 6a, decision D6): cancels any running ingestion, then removes the file,
+   * chunks, embeddings, summary, citations, hash and every other version under the same name, and
+   * scrubs chat answers/titles that relied on it, in one transaction (repos.documents.delete).
+   * A foreign or unknown id is a 404.
+   */
+  router.delete('/documents/:id', async (req, res) => {
+    const user = currentUser(req);
+    const parsed = idParam.safeParse(req.params.id);
+    if (!parsed.success) throw notFound('Document not found');
+    const doc = await repos.documents.get(user.id, parsed.data);
+    if (!doc) throw notFound('Document not found');
+    // Every version under this name goes, so stop jobs for all of them first.
+    const versions = (await repos.documents.list(user.id)).filter((d) => d.name === doc.name);
+    for (const v of versions) ingestion.cancel?.(user.id, v.id);
+    const removed = await repos.documents.delete(user.id, doc.id);
+    if (!removed) throw notFound('Document not found');
+    res.status(204).end();
+  });
+
   return router;
 }
