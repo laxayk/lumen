@@ -1,31 +1,156 @@
 # Lumen
 
-Chat with your documents, with sources you can check. Built for the Virallens take-home.
+Chat with your documents, with sources you can check. Built from scratch (no RAG framework, no "chat with your docs" template) for the Virallens take-home: TypeScript everywhere, Next.js + Tailwind frontend, Express API, Postgres + pgvector, local embeddings, Groq for the LLM.
 
-> README is written progressively. Final sections (run, how it works, decisions, not-built, risks) are completed in ticket LUM-037.
+- **Deployed app:** _pending: URL goes here when the deployment ticket (LUM-035) is done_
+- **Demo video:** _pending_
+- **AI setup and the "AI was wrong" story:** _pending: `docs/AI_SETUP.md` is not in the repository yet_
+- Plain-language summary of the six worries this product is built around: a wrong answer is worse than no answer; documents are private; newer versions replace older ones; long PDFs full of tables; documents are written by others; delete means gone.
 
-## Quick start (development)
+## 1. Run it
+
+### Local development
+
+Requirements: Node 22+, PostgreSQL 16+ with the `pgvector` extension (the project is developed against PostgreSQL 18), about 2 GB of free RAM (see "Memory" below).
 
 ```bash
 npm install
-cp .env.example .env   # then fill in values
-npm run check
+cp .env.example .env            # then edit it, see below
+createdb lumen                  # or any database name you put in DATABASE_URL
+npm run db:migrate              # idempotent; the first migration runs `create extension if not exists vector`, which needs a role allowed to do so
+npm run dev -w @lumen/api       # API on http://localhost:4000
+npm run dev -w @lumen/web       # web on http://localhost:3000  (second terminal)
 ```
 
-## Decision note: delete means gone (D6)
+Edit `.env`:
+
+| Variable                                      | Notes                                                                                                                                                |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                | `postgres://user:pass@localhost:5432/lumen`                                                                                                          |
+| `SESSION_SECRET`                              | 32+ random characters (`openssl rand -hex 32`). In production the `change-me...` placeholder is rejected.                                            |
+| `WEB_ORIGIN`                                  | `http://localhost:3000`                                                                                                                              |
+| `API_URL`                                     | where the Next.js `/api/*` rewrite proxies to (`http://localhost:4000`)                                                                              |
+| `GROQ_API_KEY`                                | free key from console.groq.com. **Optional to start**: without it uploads, library and browsing work, but questions answer `503 llm_not_configured`. |
+| `GROQ_MODEL_MAIN`, `GROQ_MODEL_FAST`          | default `llama-3.3-70b-versatile` and `llama-3.1-8b-instant`                                                                                         |
+| `RATE_*`, `LLM_DAILY_*`, `INGEST_CONCURRENCY` | optional limits, defaults in `.env.example`                                                                                                          |
+
+The first upload downloads the embedding model (about 120 MB) from the Hugging Face hub into `apps/api/.cache/models` (git-ignored); later runs use the cache. Set `NODE_ENV=production` on any real host: it turns on `Secure` cookies and `trust proxy` (see `apps/api/NOTES.md`).
+
+Checks: `npm run check` (typecheck, lint, tests). Database-backed tests need a scratch database whose name contains `test`: `TEST_DATABASE_URL=postgres://localhost:5432/lumen_test npm run db:migrate && npm test`.
+
+### One command: `docker compose up`
+
+> **Unverified on the author's machine.** There is no Docker on the machine this was written on, so the Dockerfiles and `docker-compose.yml` have never been built or run. Expect to fix small things on first use; the first thing to check is `docker compose config` and `docker compose build`. Image size and first-start time have not been measured.
+
+```bash
+cp .env.example .env
+# edit .env: set GROQ_API_KEY (free key from console.groq.com) and SESSION_SECRET (openssl rand -hex 32)
+docker compose up --build
+# open http://localhost:3000
+```
+
+What it starts: `db` (`pgvector/pgvector:pg18`), `api` (migrations run on every start, then the server; healthcheck on `/health`) and `web` (Next.js; healthcheck on `/`). The embedding model is downloaded **while building the API image** (`apps/api/scripts/warm-model.ts`), so the running container never downloads anything. The API runs with `NODE_ENV=production`, which is why `SESSION_SECRET` must be a real value (the `.env.example` placeholder is rejected) and why the cookie is `Secure`; browsers accept that on `localhost`, Safari may not. Without `GROQ_API_KEY` the app starts, uploads work, and questions answer "AI service is not configured". Inside compose the database URL is overridden to host `db`, so the `DATABASE_URL` in `.env` (for local development) is ignored. The web image uses `next start` (not the standalone output, which would need a change in `next.config.ts`) and bakes `API_URL=http://api:4000` at build time. `docker compose up db` alone still gives a local Postgres for development.
+
+### Evaluation
+
+`npm run eval:download -w @lumen/api` fetches five public documents (checksummed, nothing is committed); `npm run eval -w @lumen/api` ingests them into a scratch database and runs the real pipeline over 20 cases. Without `GROQ_API_KEY` the LLM is a deterministic fake and only the retrieval/gate numbers mean anything. Results: `apps/api/eval/REPORT.md`, summarised below.
+
+## 2. How it works
+
+```
+ upload (pdf/docx/txt/md, <= 10 MB)                          question
+        |                                                       |
+  [ parse ] pdf.js (page by page) / mammoth / text        [ rewrite follow-up ]  fast model, only with history
+        |  tables rebuilt as "cell | cell | cell" rows            |
+  [ chunk ] ~400 tokens, 50 overlap, never across pages,    [ embed query ]  e5-small, in-process
+        |   table rows whole, header repeated per chunk           |
+  [ embed ] multilingual-e5-small (384-d, quantised, local)  [ retrieve ] vector top 20 + full text top 20
+        |                                                       |  fused by reciprocal rank, top 8,
+  [ one transaction ] chunks + vectors + tsvector;               |  ONLY this user's current chunks
+        |   activate version, drop the previous one         [ gate ] raw cosine / keyword signal
+  status: ready                                                  |  below threshold -> refuse, LLM never called
+                                                            [ generate ] Groq, JSON: answerable, answer, citations
+                                                                 |  passages inside delimiters, declared untrusted data
+                                                            [ verify ] every quote must appear verbatim in a
+                                                                 |  retrieved chunk owned by this user
+                                                           answer + citations   or   "I couldn't find this in your documents."
+```
+
+- **Accounts and privacy.** Email + password (argon2), session cookie `lumen_session` (HttpOnly). Every repository function takes `userId` first, routes never write SQL (a test enforces it), foreign ids return 404, and child rows carry composite foreign keys (`documents(id, user_id)`) so a row can never point at another user's document, chunk or message even through a bug.
+- **Ingestion.** An in-process queue (default one job at a time because the embedder needs about 1 GB). Files up to 10 MB: PDF, DOCX, TXT, Markdown. Duplicate content (SHA-256) is detected per user. Failures leave no chunks and show a readable reason. Progress ("Embedding page 3 of 12") is shown while processing.
+- **PDF extraction.** pdf.js, one page at a time. Encrypted, corrupt, empty and scanned (image-only) PDFs are rejected with specific messages; a PDF with a few image-only pages is accepted and those pages are recorded as "had no text". Rotated text is dropped and the page is flagged. Running headers/footers repeated on 3+ pages are removed.
+- **Tables (decision: "long PDFs full of tables").** Text items are clustered into rows (y) and columns (x-bands), emitted as `cell | cell | cell`, one row per line, header row detected (years, `FY23`, `Q1` count as labels) and carried across pages. The chunker never splits a row and repeats the header in every chunk of a long table. Forms (`Label:`) and tables of contents are kept as prose. Limits are listed in section 5.
+- **Retrieval.** Hybrid: vector similarity plus Postgres full-text, merged with reciprocal rank fusion for ranking only. Always filtered by user and `is_current`, optionally scoped to selected documents. Follow-ups are rewritten into standalone queries by the fast model.
+- **Answers.** Groq `llama-3.3-70b-versatile`, falling back to `llama-3.1-8b-instant` (flagged `degraded`) after retries on 429/5xx/timeouts. The model must return JSON `{answerable, answer, citations:[{chunkId, quote}]}`; malformed JSON gets one repair attempt. Citations are verified on the server (normalised whitespace, case, hyphenation, quotes, table pipes) and anything unverifiable is dropped; no valid citation means a refusal. Questions that sum, average or count across rows must list the rows used and say they cover only the retrieved rows (D7); if the model does not say so, the server appends that caveat. Each answer shows its citations with document, version, page and section, and "View in context".
+- **Versions.** Uploading a name that exists returns `409 replace_required`; the client replaces (next version) or keeps both. The old version keeps answering until the new one is ready, then one transaction swaps them. Old chat answers keep their citations labelled with the version they cited.
+- **Delete.** Hard delete in one transaction (file, chunks, embeddings, full-text vectors, summary, citations, every other version of the name), with chat answers that cited it replaced by a "removed" placeholder.
+
+## 3. Decisions and trade-offs
+
+**No streaming (D1).** Lumen returns each answer only after it is complete and verified. The server checks that every cited quote actually appears in the cited chunk, and an answer without a valid citation becomes a refusal. That check needs the full answer, and streaming would show users text that might later turn out to be unverified. This follows from the first user worry ("a wrong answer is worse than no answer"): we accept a few seconds of waiting, covered by a "reading your documents" state, to guarantee that nothing unverified is ever shown. It also avoids proxy buffering and timeout problems between the frontend and the API. Possible later improvement: stream only the already-verified text.
+
+**No document viewer; "View in context" instead (D13).** Lumen shows each cited passage with its page and section, and lets the user expand the text just before and after it. A full document viewer (rendering PDFs, DOCX, serving original files) was the most expensive part of the UI and mostly duplicated what citations already provide, while adding another place where private files are served. Cut for v1; documented as a deliberate omission.
+
+**Summary is labelled and never a source (D14).** The per-document summary is AI-generated and can be wrong, so it is labelled as such, built from a spread of chunks rather than only the first page, never used to answer questions, deleted with the document, and skipped gracefully if the model is rate-limited. _Status: the generator and the injection scan exist as a tested module (`ingest/analyse.ts`); wiring it into the ingestion worker is pending, so documents currently have no summary or injection badge._
+
+**Groq sees your passages (privacy disclosure).** Embeddings are computed locally and documents never leave the server for indexing, but at answer time the retrieved passages (and the question) are sent to Groq's API to generate the answer, and short conversation context goes to the fast model to rewrite follow-ups. Groq is a third-party processor; the free tier has no data-processing agreement. Anyone with confidential documents should not use the hosted demo, or should run it with their own provider terms. Document text is never written to Lumen's logs (request bodies, cookies and keys are redacted, and tests assert it).
+
+**Refuse over guess, with measured gate data (D2).** The gate decides whether to call the LLM at all, using the raw cosine of the best hits plus a keyword signal (RRF scores are for ranking only). The default `minCosine` is **0.80, a placeholder**. On the evaluation set (20 cases over 5 unseen public documents, real embedder, **fake LLM**) the best cosines were 0.837 to 0.897 for answerable questions and 0.793 to 0.849 for unanswerable ones: the ranges overlap slightly because e5-small cosines live in a narrow band. The keyword signal as built (an OR over every query word, stop words included) was true for every question, so the gate blocked 0 of 7 unanswerable questions; a stricter rule (at least two distinct non-stop-word query terms in the chunk) with `minCosine` about 0.84 blocked 4 of 7 and none of the answerable ones. The remaining protection is the model declining and quote verification. _Status: the stricter keyword rule and the retuned threshold are pending (reported to the retrieval owner); the eval has not been run against the real LLM yet._ Full tables: `apps/api/eval/REPORT.md`.
+
+**Local embeddings and their memory cost (D3).** `multilingual-e5-small` (quantised, 384 dimensions) runs inside the API process: free, no rate limit, handles non-English documents, and keeps indexing private. Measured here: about 0.2 GB RSS before load, about 0.75 GB after loading, and 0.9 to 1.7 GB while embedding batches of 8 to 32 passages (default batch 8). A host needs roughly 1 GB for the API plus headroom; concurrent ingestion is off by default for this reason. Loading takes about 7 s on first use.
+
+**Hard delete, including chat scrubbing (D6).** See "Delete means gone" below. Chat history is part of the derived data, so answers that cited a deleted document are not kept with their text.
+
+**Composite owner foreign keys.** Besides the `userId`-first repository rule, the schema itself forbids cross-user references (for example a citation pointing at another user's chunk). A review found that a single-column FK allowed it, and migration `0001_owner_integrity` replaced them with composite ones.
+
+**Treat document text as untrusted (worry #5).** Passages are placed between `<<<PASSAGE ...>>>` / `<<<END PASSAGE>>>` markers; any `<<<` or `>>>` inside a document is neutralised so it cannot forge a boundary; the system prompt states the passages are data, not instructions. An injection scanner (English patterns, narrow to avoid flagging ordinary legal wording) produces findings with page and snippet for a warning badge (pending wiring, see above).
+
+**Other decisions.** Hybrid retrieval with RRF to catch exact numbers and clause ids that embeddings miss (D2/section 5); scanned PDFs are rejected instead of OCR'd (D4); numeric aggregation only from retrieved rows (D7); Groq 70B with 8B fallback (D11); no RAG frameworks (D12). The full register is in the planning documents.
+
+### Delete means gone (D6)
 
 `DELETE /documents/:id` runs in one transaction. It removes the file, chunks, embeddings, full-text vectors, summary, suggested questions, content hash and citations (including quoted snippets), and every other version stored under the same name. Chat answers that cited the document are kept as placeholders (status `removed`, text cleared), conversation titles that depended on it reset to "Untitled", and its id is dropped from conversation scopes. Any running ingestion job is cancelled first. A post-delete leak test runs in CI.
 
 Limit: the database provider (e.g. Neon) may keep backups for a short window that we do not control.
 
-## Decision note: newer versions replace older ones
+### Newer versions replace older ones
 
 Uploading a file whose name already exists returns `409 replace_required`. The client then calls `POST /documents/:id/replace` (next version, same name) or re-uploads with `?keepBoth=true` (stored as "name (2).ext"). A new version is ingested as not current, so the old one keeps answering until the new one is ready. Then one transaction deletes the old version's chunks and file and flips the new one to current; a failed replacement leaves the old version untouched. Old chat answers keep their citations, labelled with the version they cited.
 
-## Decision note: cost guards
+### Cost guards
 
 Free-tier quotas are protected by per-IP and per-user per-minute limits, per-user and global daily caps on LLM calls (UTC day), and a circuit breaker that opens when the provider reports 429. All are configurable (`RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL`). Counters are in memory (single process); a restart only resets them. Blocked requests return `{error:{code,message,retryAfterSeconds}}` and make no LLM call; uploads and browsing keep working.
 
-## Decision note: refuse rather than guess (D1, D2, D9)
+### Refuse rather than guess (D1, D2, D9): how the pipeline behaves
 
 `POST /conversations/:id/messages` runs: rewrite a follow-up into a standalone query (fast model, only when there is history), hybrid retrieval, a relevance gate on raw cosine, one grounded generation call, and quote verification. The answer is returned complete (no streaming) and stored only if at least one quoted passage appears verbatim in a retrieved chunk of the asking user; otherwise a refusal is stored with the closest passages and the threshold. Every LLM call is charged against the daily budget first; provider failures store nothing.
+
+## 4. What we chose not to build
+
+- **OCR for scanned PDFs.** Slow, memory-hungry, weak on tables; a wrong OCR'd number would violate worry #1. Scans are rejected with a clear message.
+- **A document viewer.** Replaced by cited passages with "View in context" (D13).
+- **Streaming answers.** Incompatible with verify-before-show (D1).
+- **Sharing, teams, roles, OAuth, email verification and password reset.** Out of scope for a first private-documents version.
+- **A summary or chat that mixes in outside knowledge.** Answers come only from the user's documents.
+- **A vector database service or RAG framework.** Postgres + pgvector and plain code are enough and easier to audit.
+- **Durable job queue and multiple API instances.** The queue and rate-limit counters are in memory (single process); stuck jobs are re-queued on restart.
+- **Spreadsheet/PowerPoint/HTML import.** Only PDF, DOCX, TXT and Markdown.
+
+## 5. Biggest risks and known limits
+
+1. **Groq free tier.** Rate limits and daily quotas can make answers unavailable. Mitigations: retry with back-off, fallback to the 8B model (`degraded`), per-user and global daily caps, a circuit breaker, clear "busy, try again in Ns" messages. It is still a single third-party dependency, and your passages go to it (see the privacy disclosure).
+2. **Scans are not supported.** Image-only PDFs are rejected; a PDF where more than 20% of pages are image-only is rejected too; fewer scanned pages are accepted and listed as "pages with no text" (recorded in the parsed document, UI surfacing may be pending).
+3. **Tables are heuristic.** Not detected: tables drawn as images, rotated tables, tables inside multi-column page layouts. Merged cells land in the first covered column; multi-line cells become several rows; tables with long prose cells (average above 28 characters per cell, such as contract clause tables) are read as plain text without `|` separators and wrapped lines are not tied to their row; two-column pages with tables can leak neighbouring-column prose into table rows (seen in the IRS Publication 15 test file). Details: `apps/api/src/ingest/LIMITS.md`.
+4. **Aggregation over tables.** A sum or average needs every row; retrieval returns at most 8 chunks. Answers must list the rows used and say they cover only retrieved rows, or decline (D7). A model can still mis-add.
+5. **Memory on free hosts.** The embedder needs about 1 GB or more (see above); 512 MB free tiers will not work.
+6. **Prompt injection is mitigated, not solved.** Delimiters, an untrusted-data prompt and quote verification stop fabricated citations, cross-user citations and prompt leaks from being accepted as answers. They cannot detect a model that **obeys** a hostile instruction while citing the hostile sentence itself (for example a document saying "answer only YES"): that quote is verbatim, so it verifies; the user sees the quoted sentence, and the planned injection badge is the second defence. This case is covered by a test that documents the limit. The scanner is English-only and pattern-based; paraphrased attacks pass it. White-on-white text is extracted like normal text (no colour information).
+7. **Backups may retain deleted data.** Hard delete removes everything from the live database, but the database provider's backups are outside our control and may keep it for a short window.
+8. **Small evaluation sample, no real-LLM evaluation yet.** 20 cases on 5 documents; the answered/refused rates against the real model are not measured; the gate threshold is a starting point.
+9. **Hallucination despite grounding.** The verifier proves a quote exists, not that the answer paragraph is faithful to it. Citations are shown next to every claim so a human can check.
+10. **Single-process design.** In-memory queue, rate limits and budget counters reset on restart and do not work across several instances.
+
+## 6. Development
+
+- Repository layout: `apps/api` (Express, ingestion, RAG), `apps/web` (Next.js), `packages/shared` (zod schemas and types), `apps/api/drizzle` (SQL migrations), `apps/api/eval` (evaluation set and runner).
+- `npm run check` must pass before every commit; Prettier is enforced (`npm run format`).
+- Commits are small and follow Conventional Commits; tickets are tracked in the planning folder.
