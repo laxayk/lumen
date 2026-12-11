@@ -14,8 +14,8 @@ const baseSchema = z.object({
    * Refused when NODE_ENV=production.
    */
   LLM_MODE: z.enum(['groq', 'fake']).optional(),
-  GROQ_MODEL_MAIN: z.string().default('llama-3.3-70b-versatile'),
-  GROQ_MODEL_FAST: z.string().default('llama-3.1-8b-instant'),
+  GROQ_MODEL_MAIN: z.string().default('openai/gpt-oss-120b'),
+  GROQ_MODEL_FAST: z.string().default('openai/gpt-oss-20b'),
   RATE_UPLOAD_PER_MIN: z.coerce.number().int().min(1).default(20),
   RATE_CHAT_PER_MIN: z.coerce.number().int().min(1).default(10),
   RATE_IP_PER_MIN: z.coerce.number().int().min(1).default(300),

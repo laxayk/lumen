@@ -161,7 +161,7 @@ export async function analyseDocument(input: {
       json: true,
       model: 'fast',
       temperature: 0.2,
-      maxTokens: 700
+      maxTokens: 1000
     });
     const parsed = parseSummaryJson(res.content);
     if (!parsed) return { ...base, summary: null, summaryFailure: 'invalid_output' };

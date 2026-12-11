@@ -111,7 +111,7 @@ async function rewriteQuery(llm: ChatLlm, question: string, history: HistoryItem
   const res = await llm.chat({
     model: 'fast',
     temperature: 0,
-    maxTokens: 200,
+    maxTokens: 400,
     messages: [
       { role: 'system', content: REWRITE_SYSTEM },
       {

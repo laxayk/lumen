@@ -92,8 +92,8 @@ function parseRetryAfter(h: string | null): number | undefined {
 }
 
 export function createGroqClient(opts: GroqClientOptions): GroqClient {
-  const mainModel = opts.mainModel ?? 'llama-3.3-70b-versatile';
-  const fastModel = opts.fastModel ?? 'llama-3.1-8b-instant';
+  const mainModel = opts.mainModel ?? 'openai/gpt-oss-120b';
+  const fastModel = opts.fastModel ?? 'openai/gpt-oss-20b';
   const baseUrl = opts.baseUrl ?? 'https://api.groq.com/openai/v1';
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const retries = opts.retriesPerModel ?? 1;
@@ -114,7 +114,9 @@ export function createGroqClient(opts: GroqClientOptions): GroqClient {
           messages: req.messages,
           temperature: req.temperature ?? 0,
           ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
-          ...(req.json ? { response_format: { type: 'json_object' } } : {})
+          ...(req.json ? { response_format: { type: 'json_object' } } : {}),
+          // gpt-oss models reason before answering; reasoning tokens count against max_tokens, so keep it short.
+          ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {})
         }),
         signal: controller.signal
       });

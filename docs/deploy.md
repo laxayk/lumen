@@ -14,8 +14,8 @@ Web on Vercel, API on Railway, database on Neon. Secrets live only in the host d
 | `DATABASE_URL`                                                                                          | Neon string, e.g. `postgres://user:pass@ep-xxx-pooler.region.aws.neon.tech/db?sslmode=require` |
 | `WEB_ORIGIN`                                                                                            | The exact Vercel origin, e.g. `https://lumen.vercel.app` (CORS allows only this)               |
 | `GROQ_API_KEY`                                                                                          | Your Groq key. Without it chat answers 503 `llm_not_configured`.                               |
-| `GROQ_MODEL_MAIN`                                                                                       | `llama-3.3-70b-versatile`                                                                      |
-| `GROQ_MODEL_FAST`                                                                                       | `llama-3.1-8b-instant`                                                                         |
+| `GROQ_MODEL_MAIN`                                                                                       | `openai/gpt-oss-120b`                                                                          |
+| `GROQ_MODEL_FAST`                                                                                       | `openai/gpt-oss-20b`                                                                           |
 | `EMBED_BATCH`                                                                                           | `8` (default); use `2` on a small instance to lower peak memory                                |
 | `INGEST_CONCURRENCY`                                                                                    | `1` (default)                                                                                  |
 | `INGEST_TIMEOUT_MS`                                                                                     | `120000` (default)                                                                             |
