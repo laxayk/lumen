@@ -52,6 +52,8 @@ const ISOLATION_CASES: Record<string, Call> = {
   'GET /documents/:id/chunks/:chunkId': (i) => request(app).get(`/documents/${i.doc}/chunks/${i.chunk}`),
   'GET /documents/:id/chunks/:chunkId/context': (i) =>
     request(app).get(`/documents/${i.doc}/chunks/${i.chunk}/context`),
+  'GET /documents/:id/summary': (i) => request(app).get(`/documents/${i.doc}/summary`),
+  'POST /documents/:id/summary/retry': (i) => request(app).post(`/documents/${i.doc}/summary/retry`),
   'DELETE /conversations/:id': (i) => request(app).delete(`/conversations/${i.conv}`),
   'GET /conversations/:id/messages': (i) => request(app).get(`/conversations/${i.conv}/messages`),
   'POST /conversations/:id/messages': (i) =>

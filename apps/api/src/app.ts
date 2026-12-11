@@ -5,6 +5,7 @@ import type { Logger } from 'pino';
 import type { Env } from './config';
 import { errorHandler, notFoundHandler } from './http';
 import { createHttpLogger } from './logger';
+import type { Analyser } from './jobs/analysis';
 import type { GateConfig } from './rag/gate';
 import type { ChatLlm } from './rag/generate';
 import type { EmbedQuery } from './rag/retrieve';
@@ -34,6 +35,8 @@ export interface AppDeps {
   /** Query embedder (real: embedQuery from ./embed). */
   embedQuery?: EmbedQuery;
   gate?: Partial<GateConfig>;
+  /** Injection scan + summary (used by POST /documents/:id/summary/retry). Default: built from llm + budget. */
+  analyse?: Analyser;
 }
 
 /** Deps after defaults are applied; this is what routers receive. */

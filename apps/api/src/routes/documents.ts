@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {
   DOCUMENT_MAX_BYTES,
   type ContextChunk,
+  type DocumentSummary,
   type DocumentDto,
   type DocumentProgress,
   type DocumentList,
@@ -15,6 +16,8 @@ import type { ResolvedDeps } from '../app';
 import { detectFileType, extensionOf } from '../documents/file-type';
 import { HttpError, badRequest, notFound, sendError } from '../http';
 import { currentUser, requireAuth } from '../middleware/auth';
+import { createAnalyser } from '../jobs/analysis';
+import { toDocumentColumns } from '../ingest/analyse';
 import { UniqueConflict, type DocumentMeta } from '../repo';
 
 type ContextResponse = { chunks: ContextChunk[] };
@@ -300,6 +303,72 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const doc = await repos.documents.get(user.id, id);
     if (!doc) throw notFound('Document not found');
     res.json(toDocumentDto(doc, ingestion.progress?.(user.id, doc.id)));
+  });
+
+  const analyse = deps.analyse ?? createAnalyser(deps.llm, deps.guards.budget);
+  const TOPICS_MARK = '\n\nMain topics: ';
+
+  /**
+   * DocumentSummary from the stored columns. injection_flags is NULL until analysis ran ("pending");
+   * after it ran, a null summary means generation failed ("failed", the UI offers retry).
+   * The overview is AI-generated and is never used as an answer source.
+   */
+  async function summaryOf(userId: string, d: DocumentMeta): Promise<DocumentSummary> {
+    const analysed = d.injectionFlags !== null;
+    const status = d.status !== 'ready' || !analysed ? 'pending' : d.summary ? 'ready' : 'failed';
+    const [overview, topicsText] = (d.summary ?? '').split(TOPICS_MARK);
+    return {
+      documentId: d.id,
+      documentName: d.name,
+      status,
+      overview: d.summary ? (overview ?? null) : null,
+      topics: topicsText ? topicsText.split('; ').filter(Boolean) : [],
+      suggestedQuestions: d.suggestedQuestions ?? [],
+      injectionFindings: ((d.injectionFlags ?? []) as Array<{ page: number; snippet: string }>).map((f) => ({
+        page: f.page,
+        snippet: f.snippet,
+        chunkId: null
+      })),
+      facts: {
+        pages: d.pages ?? 0,
+        tablesDetected: await repos.chunks.countTablesByDocument(userId, d.id),
+        version: d.version,
+        uploadedAt: d.createdAt.toISOString()
+      }
+    };
+  }
+
+  async function ownDocument(userId: string, rawId: string | undefined): Promise<DocumentMeta> {
+    const parsed = idParam.safeParse(rawId);
+    const doc = parsed.success ? await repos.documents.get(userId, parsed.data) : undefined;
+    if (!doc) throw notFound('Document not found');
+    return doc;
+  }
+
+  router.get('/documents/:id/summary', async (req, res) => {
+    const user = currentUser(req);
+    res.json({ summary: await summaryOf(user.id, await ownDocument(user.id, req.params.id)) });
+  });
+
+  /** Re-run the scan and summary for a ready document. Failures return status "failed", never an error. */
+  router.post('/documents/:id/summary/retry', deps.guards.chatLimiter, async (req, res) => {
+    const user = currentUser(req);
+    const doc = await ownDocument(user.id, req.params.id);
+    if (doc.status !== 'ready') {
+      throw new HttpError(
+        409,
+        'not_ready',
+        'The document is still being processed. Try again when it is ready.'
+      );
+    }
+    const rows = await repos.chunks.listByDocument(user.id, doc.id);
+    const result = await analyse({
+      userId: user.id,
+      chunks: rows.map((c) => ({ text: c.content, page: c.page ?? 1, section: c.section ?? undefined }))
+    });
+    const updated = await repos.documents.update(user.id, doc.id, toDocumentColumns(result));
+    if (!updated) throw notFound('Document not found');
+    res.json({ summary: await summaryOf(user.id, updated) });
   });
 
   /** Source passage of a citation (user-scoped; foreign or removed chunks are 404). */

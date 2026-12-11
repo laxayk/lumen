@@ -130,6 +130,13 @@ export function chunksRepo(db: Db) {
         .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId)));
       return row?.n ?? 0;
     },
+    async countTablesByDocument(userId: string, documentId: string): Promise<number> {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId), eq(chunks.kind, 'table')));
+      return row?.n ?? 0;
+    },
     /** Remove partial chunks of a failed ingest. */
     async deleteByDocument(userId: string, documentId: string): Promise<number> {
       const rows = await db

@@ -31,7 +31,9 @@ export function createAnalyser(llm: ChatLlm | undefined, budget: LlmBudget): Ana
         ...scan,
         summary: null,
         summaryFailure: 'rate_limited',
-        ...(err instanceof HttpError && err.retryAfterSeconds ? { retryAfterSeconds: err.retryAfterSeconds } : {})
+        ...(err instanceof HttpError && err.retryAfterSeconds
+          ? { retryAfterSeconds: err.retryAfterSeconds }
+          : {})
       };
     }
     const result = await analyseDocument({ chunks, llm });
