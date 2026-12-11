@@ -99,3 +99,13 @@ Aggregation cases behaving per D7: 100% (1/1)
 - **Aggregation (D7):** the one aggregation case refused rather than computing a total (`unverified_citations`), consistent with the "no silent arithmetic" rule.
 - **Gate default:** keep 0.84 with the strict keyword signal: all 11 answerable questions pass the gate and 4 of 7 unanswerable are blocked before the model; cosine-only at 0.85 would block 7 of 7 but refuse about 18% of answerable questions at the gate.
 - **Limits of this evidence:** 20 cases over 5 public documents, a single run (the model is not deterministic), no human grading of answer quality beyond the expected-quote check, and free-tier rate limits that force pacing.
+
+### Second real-LLM run (Groq, 2026-12-12, database inside the Docker compose db container)
+
+Same corpus, cases, models and gate; the model is not deterministic, so results moved a little:
+
+- Unanswerable refused: **7 of 7 (100%)** (same four gate blocks, same three refused by the model or verification).
+- Answerable answered with a citation: **9 of 12 (75%)** (was 10 of 12). Same two misses as run 1 (`gg-1`, `p15-1`, `model_declined`) plus `p15-2` (a follow-up): the answer was rejected by citation verification (`unverified_citations`).
+- Citations verified: **9 of 9 (100%)**. Aggregation case behaves per D7 (1 of 1).
+- Across the two runs the answered rate is **75-83%**, i.e. around the 80% target, not clearly above it. Refusals are safe failures (no wrong answer was shown in either run), which is the product's priority, but recall is the weak side: the six-passage prompt (needed for the free-tier token limit) and the strict answer-support check both cost some recall.
+- The runner now also waits out transient provider failures (`llm_unavailable`) in addition to 429s: with both models' per-minute token buckets drained the first attempt of this run aborted on a 503.

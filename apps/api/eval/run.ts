@@ -243,9 +243,10 @@ for (const c of cases) {
         return await runPipeline(deps, user.id, c.question, history, []);
       } catch (e) {
         const err = e as { code?: string; retryAfterSeconds?: number };
-        if (err.code !== 'rate_limited') throw e;
+        // 429s and transient provider failures (timeouts, 5xx while both model buckets are drained)
+        if (err.code !== 'rate_limited' && err.code !== 'llm_unavailable') throw e;
         const wait = Math.min(70, (err.retryAfterSeconds ?? 20) + 3);
-        console.log(`  (rate limited by the provider, waiting ${wait}s)`);
+        console.log(`  (provider busy: ${err.code}, waiting ${wait}s)`);
         await new Promise((r) => setTimeout(r, wait * 1000));
       }
     }
