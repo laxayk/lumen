@@ -81,6 +81,10 @@ export const documents = pgTable(
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     pages: integer('pages'),
+    /** 1-based pages that yielded no text (null = not known / not applicable). */
+    emptyPages: integer('empty_pages').array(),
+    /** 1-based pages whose text was partly dropped as unreliable. */
+    lowConfidencePages: integer('low_confidence_pages').array(),
     /** Original file (<= 10 MB). Nullable: dropped when a version is superseded. */
     file: bytea('file'),
     summary: text('summary'),

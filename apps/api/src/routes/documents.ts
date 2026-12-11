@@ -36,6 +36,8 @@ export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): Doc
     summary: d.summary,
     suggestedQuestions: d.suggestedQuestions,
     createdAt: d.createdAt.toISOString(),
+    ...(d.emptyPages ? { emptyPages: d.emptyPages } : {}),
+    ...(d.lowConfidencePages ? { lowConfidencePages: d.lowConfidencePages } : {}),
     progress: d.status === 'processing' ? (progress ?? null) : null
   };
 }
@@ -169,7 +171,9 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     v: { type: { mime: string }; sha256: string; file: Express.Multer.File },
     name: string,
     version: number,
-    res: Response
+    res: Response,
+    /** What a lost race on (user, name, version) means for this caller. */
+    onNameRace: 'replace_required' | 'replace_in_progress' = 'replace_required'
   ): Promise<void> {
     let doc;
     try {
@@ -194,6 +198,14 @@ export function documentsRouter(deps: ResolvedDeps): Router {
         );
       }
       const clash = await repos.documents.findLatestByName(userId, name);
+      if (onNameRace === 'replace_in_progress') {
+        throw new HttpError(
+          409,
+          'replace_in_progress',
+          'Another upload of this document is being processed at the same time. Wait for it to finish.',
+          clash?.id
+        );
+      }
       throw new HttpError(
         409,
         'replace_required',
@@ -244,7 +256,7 @@ export function documentsRouter(deps: ResolvedDeps): Router {
           latest.id
         );
       }
-      await storeAndEnqueue(user.id, v, await freeCopyName(user.id, v.name), 1, res);
+      await storeAndEnqueue(user.id, v, await freeCopyName(user.id, v.name), 1, res, 'replace_in_progress');
       return;
     }
     // A previous failed attempt under this name keeps its row; the retry is the next version.
@@ -281,7 +293,14 @@ export function documentsRouter(deps: ResolvedDeps): Router {
         'The new version must be the same file type as the original.'
       );
     }
-    await storeAndEnqueue(user.id, v, target.name, (latest?.version ?? target.version) + 1, res);
+    await storeAndEnqueue(
+      user.id,
+      v,
+      target.name,
+      (latest?.version ?? target.version) + 1,
+      res,
+      'replace_in_progress'
+    );
   });
 
   router.get('/documents', async (req, res) => {
@@ -333,7 +352,9 @@ export function documentsRouter(deps: ResolvedDeps): Router {
         pages: d.pages ?? 0,
         tablesDetected: await repos.chunks.countTablesByDocument(userId, d.id),
         version: d.version,
-        uploadedAt: d.createdAt.toISOString()
+        uploadedAt: d.createdAt.toISOString(),
+        ...(d.emptyPages ? { emptyPages: d.emptyPages } : {}),
+        ...(d.lowConfidencePages ? { lowConfidencePages: d.lowConfidencePages } : {})
       }
     };
   }

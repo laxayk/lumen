@@ -30,6 +30,10 @@ export const documentSchema = z.object({
   summary: z.string().nullable(),
   suggestedQuestions: z.array(z.string()).nullable(),
   createdAt: z.string(),
+  /** 1-based pages with no readable text (blank or image-only). Absent until the document is processed. */
+  emptyPages: z.array(z.number().int()).optional(),
+  /** 1-based pages whose text was partly dropped as unreliable (e.g. rotated text). */
+  lowConfidencePages: z.array(z.number().int()).optional(),
   /** Live ingestion progress while status is "processing" (omitted otherwise or after a restart). */
   progress: documentProgressSchema.nullable().optional()
 });

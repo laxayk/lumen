@@ -36,7 +36,17 @@ export type NewDocument = {
 };
 
 export type DocumentPatch = Partial<
-  Pick<DocumentRow, 'status' | 'error' | 'pages' | 'summary' | 'suggestedQuestions' | 'injectionFlags'>
+  Pick<
+    DocumentRow,
+    | 'status'
+    | 'error'
+    | 'pages'
+    | 'emptyPages'
+    | 'lowConfidencePages'
+    | 'summary'
+    | 'suggestedQuestions'
+    | 'injectionFlags'
+  >
 >;
 
 export function documentsRepo(db: Db) {

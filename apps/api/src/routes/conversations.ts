@@ -12,7 +12,7 @@ import type { ResolvedDeps } from '../app';
 import { HttpError, notFound, parseOrThrow } from '../http';
 import { currentUser, requireAuth } from '../middleware/auth';
 import { runPipeline } from '../rag/pipeline';
-import type { CitationRow, ConversationRow, MessageRow } from '../repo';
+import { SourcesChanged, type CitationRow, type ConversationRow, type MessageRow } from '../repo';
 
 const idParam = z.string().uuid();
 const NEW_CHAT = 'New chat';
@@ -146,41 +146,59 @@ export function conversationsRouter(deps: ResolvedDeps): Router {
     }
 
     const prior = await repos.messages.listByConversation(user.id, id);
-    const outcome = await runPipeline(
-      {
-        repos,
-        llm: deps.llm,
-        embedQuery: deps.embedQuery,
-        budget: guards.budget,
-        ...(deps.gate ? { gate: deps.gate } : {})
-      },
-      user.id,
-      body.content,
-      prior.map((m) => ({ role: m.role, content: m.content, status: m.status })),
-      scope
-    );
+    const history = prior.map((m) => ({ role: m.role, content: m.content, status: m.status }));
+    const pipelineDeps = {
+      repos,
+      llm: deps.llm,
+      embedQuery: deps.embedQuery,
+      budget: guards.budget,
+      ...(deps.gate ? { gate: deps.gate } : {})
+    };
 
-    const saved = await repos.messages.addExchange(user.id, id, {
-      question: body.content,
-      ...(prior.length === 0 ? { title: titleFrom(body.content) } : {}),
-      assistant:
-        outcome.kind === 'answer'
-          ? {
-              content: outcome.content,
-              status: 'ok',
-              model: outcome.model,
-              degraded: outcome.degraded,
-              caveat: outcome.caveat ?? null
-            }
-          : {
-              content: outcome.content,
-              status: 'refused',
-              model: outcome.model,
-              degraded: outcome.degraded,
-              refusal: outcome.refusal
-            },
-      citations: outcome.kind === 'answer' ? outcome.citations : []
-    });
+    /** Retrieve, answer, verify and save. Saves nothing unless every cited source still exists. */
+    const attempt = async () => {
+      const outcome = await runPipeline(pipelineDeps, user.id, body.content, history, scope);
+      return repos.messages.addExchange(user.id, id, {
+        question: body.content,
+        ...(prior.length === 0 ? { title: titleFrom(body.content) } : {}),
+        assistant:
+          outcome.kind === 'answer'
+            ? {
+                content: outcome.content,
+                status: 'ok',
+                model: outcome.model,
+                degraded: outcome.degraded,
+                caveat: outcome.caveat ?? null
+              }
+            : {
+                content: outcome.content,
+                status: 'refused',
+                model: outcome.model,
+                degraded: outcome.degraded,
+                refusal: outcome.refusal
+              },
+        citations: outcome.kind === 'answer' ? outcome.citations : []
+      });
+    };
+
+    // A document may be replaced or deleted while the answer is being produced. Retry once against
+    // the current version; if the sources move again, say so instead of saving something stale.
+    let saved;
+    try {
+      saved = await attempt();
+    } catch (err) {
+      if (!(err instanceof SourcesChanged)) throw err;
+      try {
+        saved = await attempt();
+      } catch (err2) {
+        if (!(err2 instanceof SourcesChanged)) throw err2;
+        throw new HttpError(
+          409,
+          'documents_changed',
+          'Your documents changed while answering; please ask again.'
+        );
+      }
+    }
     const fresh = await repos.conversations.get(user.id, id);
     const response: SendMessageResponse = {
       conversation: toConversationDto(fresh ?? conv),

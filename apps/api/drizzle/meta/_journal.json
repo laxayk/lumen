@@ -29,6 +29,13 @@
       "when": 1796990203135,
       "tag": "0003_upload_race",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796991415740,
+      "tag": "0004_page_coverage",
+      "breakpoints": true
     }
   ]
 }
