@@ -26,7 +26,8 @@
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "postgres": "^4.3.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@huggingface/transformers": "^4.3.2"
   },
   "main": "src/server.ts"
 }
