@@ -3,6 +3,7 @@ import type { Citation, ClosestPassage, ContextChunk, Message } from '@lumen/sha
 import { useEffect, useState } from 'react';
 import { chatApi } from '@/lib/chat-api';
 import { highlight } from '@/lib/highlight';
+import { pageList, pagesWarning } from '@/lib/pages-warning';
 import { togglePanel } from '@/lib/panel-store';
 import type { SummaryState } from '@/lib/use-summary';
 import { Icon } from '../Icon';
@@ -239,9 +240,11 @@ function SourcesTab({
 }
 
 function Facts({
-  facts
+  facts,
+  warning
 }: {
   facts: { pages: number; tablesDetected: number; version: number; uploadedAt: string };
+  warning: string | null;
 }) {
   const rows: [string, string][] = [
     ['Pages', String(facts.pages)],
@@ -267,6 +270,12 @@ function Facts({
           </div>
         ))}
       </div>
+      {warning && (
+        <div className="doc-note" style={{ color: 'var(--warn)', marginTop: 10 }}>
+          <Icon name="alert" style={{ marginTop: 2 }} />
+          <span>{warning}</span>
+        </div>
+      )}
     </SpotCard>
   );
 }
@@ -395,9 +404,11 @@ function SummaryTab({
         <b style={{ fontSize: 14 }} className="truncate">
           {s.documentName}
         </b>
-        <Badge tone="v" icon="spark">
-          AI-generated overview
-        </Badge>
+        {s.status === 'ready' && (
+          <Badge tone="v" icon="spark">
+            AI-generated overview
+          </Badge>
+        )}
       </div>
 
       {s.status === 'ready' && s.overview ? (
@@ -408,13 +419,19 @@ function SummaryTab({
             Summaries can be wrong. Answers never rely on this text; they come from cited passages only.
           </div>
         </SpotCard>
+      ) : s.status === 'pending' ? (
+        <SpotCard className="summary" role="status" aria-busy="true">
+          <h4>Overview</h4>
+          <p>Lumen is still reading this document to write its summary and check it for odd instructions.</p>
+          <div className="skel" style={{ height: 10, width: '70%', marginTop: 10 }} aria-hidden="true" />
+        </SpotCard>
       ) : (
         <SpotCard className="summary" role="status">
           <h4>Overview</h4>
           <p>
-            {s.status === 'pending'
-              ? 'The summary is still being written.'
-              : "We couldn't write a summary for this document. You can still ask questions about it."}
+            <b style={{ color: 'var(--text)' }}>Summary unavailable.</b> We couldn&apos;t write one for this
+            document right now. You can still ask questions about it
+            {s.injectionFindings.length > 0 ? ', and the safety check below still ran' : ''}.
           </p>
           <button
             type="button"
@@ -458,7 +475,13 @@ function SummaryTab({
         <InjectionCard key={i} documentId={s.documentId} finding={f} />
       ))}
 
-      <Facts facts={s.facts} />
+      <Facts
+        facts={s.facts}
+        warning={pagesWarning(
+          pageList(s.facts, 'emptyPages').concat(pageList(s, 'emptyPages')),
+          pageList(s.facts, 'lowConfidencePages').concat(pageList(s, 'lowConfidencePages'))
+        )}
+      />
     </div>
   );
 }

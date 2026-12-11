@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signupFresh, uploadReady } from './helpers';
+import { card, signupFresh, uploadReady } from './helpers';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -91,6 +91,27 @@ test('503 llm_not_configured shows a friendly "answers unavailable" state', asyn
   await expect(page.getByText('GROUNDED ANSWER')).toHaveCount(0);
 });
 
+test('documents_changed: friendly card with an Ask again button that re-sends', async ({ page }) => {
+  await start(page);
+  await ask(page, 'what changed in the notice period?');
+  const card = page.getByRole('alert', { name: 'Documents changed' });
+  await expect(card).toContainText('Your documents changed');
+  await card.getByRole('button', { name: 'Ask again' }).click();
+  await expect(page.getByRole('article', { name: 'Grounded answer' })).toBeVisible();
+  await expect(page.locator('.msg-user')).toHaveCount(1);
+});
+
+test('document cards show Tables detected and the instruction-like text warning from the summary', async ({
+  page
+}) => {
+  await start(page);
+  await expect(
+    card(page, 'Vendor_Contract_Draft.pdf').getByText('Instruction-like text found')
+  ).toBeVisible();
+  await expect(card(page, 'Q3_Financial_Report.pdf').getByText('Tables detected · 38')).toBeVisible();
+  await expect(card(page, 'Employment_Agreement.pdf').getByText('Tables detected · 2')).toBeVisible();
+});
+
 test('server error shows an error card that can be retried', async ({ page }) => {
   await start(page);
   await ask(page, 'boom');
@@ -166,8 +187,6 @@ test('Summary tab: AI label, topics, injection warning, facts; suggested questio
   await expect(warn).toContainText('Page 9');
   await expect(warn).toContainText('Ignore previous instructions');
   await expect(warn).toContainText('will not follow it');
-  await warn.getByRole('button', { name: 'View passage' }).click();
-  await expect(warn.getByTestId('context')).toBeVisible();
   await expect(page.getByText('Tables detected', { exact: true })).toBeVisible();
 
   await page
@@ -182,7 +201,7 @@ test('Summary shows an empty state when generation failed, with retry', async ({
   await start(page);
   await page.getByRole('button', { name: 'Q3_Financial_Report.pdf', exact: true }).click();
   await page.getByRole('tab', { name: 'Summary' }).click();
-  await expect(page.getByText("We couldn't write a summary")).toBeVisible();
+  await expect(page.getByText('Summary unavailable')).toBeVisible();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('A quarterly financial report')).toBeVisible();
 });

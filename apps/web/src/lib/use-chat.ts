@@ -9,7 +9,7 @@ export type ChatError = {
   retryAfterSeconds?: number;
   content: string;
   /** not_configured = 503 llm_not_configured (the server has no language-model key). */
-  kind?: 'not_configured';
+  kind?: 'not_configured' | 'documents_changed';
 };
 
 /**
@@ -126,7 +126,12 @@ export function useChat({
         setPending(null);
         setError({
           content: text,
-          kind: api?.code === 'llm_not_configured' ? 'not_configured' : undefined,
+          kind:
+            api?.code === 'llm_not_configured'
+              ? 'not_configured'
+              : api?.code === 'documents_changed'
+                ? 'documents_changed'
+                : undefined,
           message:
             api?.code === 'rate_limited'
               ? api.message || 'The language model is busy right now.'

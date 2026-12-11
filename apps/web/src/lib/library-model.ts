@@ -1,4 +1,5 @@
 import type { DocumentDto } from '@lumen/shared';
+import { pageList } from './pages-warning';
 
 /** What the sidebar shows for one document name (all of its versions collapsed into one card). */
 export type LibDoc = {
@@ -19,6 +20,12 @@ export type LibDoc = {
   updating: { version: number; label: string | null; pct: number | null } | null;
   /** A newer version failed; the current one is unchanged. */
   failedUpdate: { version: number; error: string } | null;
+  /** From the lazily fetched summary (see use-doc-facts). */
+  tables?: number;
+  injection?: number;
+  /** Optional page lists the API may send (documents with unreadable pages). */
+  emptyPages?: number[];
+  lowConfidencePages?: number[];
   /** Local-only card for an upload that has not been accepted by the server yet. */
   uploading?: boolean;
 };
@@ -60,6 +67,8 @@ export function toLibDocs(docs: DocumentDto[]): LibDoc[] {
       status: shown.status,
       pages: shown.pages,
       createdAt: shown.createdAt,
+      emptyPages: pageList(shown, 'emptyPages'),
+      lowConfidencePages: pageList(shown, 'lowConfidencePages'),
       progressLabel: own.label,
       progressPct: own.pct,
       error: shown.status === 'failed' ? (shown.error ?? 'Processing failed.') : null,
