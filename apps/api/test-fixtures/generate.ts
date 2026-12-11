@@ -214,7 +214,7 @@ async function main() {
       const p = doc.addPage([595, 842]);
       text(p, `Ledger page ${pg + 1}`, 50, 800, bold, 13);
       const rows = pg === 0 ? [header] : []; // header ONLY on page 1: continuation pages have none
-      for (let r = 0; r < 12; r++, n++)
+      for (let r = 0; r < 38; r++, n++)
         rows.push([`INV-${1000 + n}`, `Customer ${n}`, `2023-0${(n % 9) + 1}-1${n % 9}`, `${n * 37}.25`]);
       drawTable(p, font, bold, rows, colX, 760, [3], { header: pg === 0 });
     }

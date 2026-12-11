@@ -17,6 +17,8 @@ export interface PdfItem {
 export interface RawPage {
   page: number;
   items: PdfItem[];
+  /** Page height in PDF units (for footer / continuation heuristics). */
+  height: number;
   /** True if the page paints at least one image (used to tell "scanned" from "blank"). */
   hasImages: boolean;
 }
@@ -81,7 +83,7 @@ export async function* readPdfPages(data: Uint8Array): AsyncGenerator<RawPage, v
         const content = await page.getTextContent();
         const items: PdfItem[] = [];
         for (const it of content.items) {
-          if (!('str' in it) || it.str === '') continue;
+          if (!('str' in it) || it.str.trim() === '') continue; // pdf.js emits blank items that span gaps
           const t = it.transform as number[];
           items.push({
             str: it.str,
@@ -97,7 +99,7 @@ export async function* readPdfPages(data: Uint8Array): AsyncGenerator<RawPage, v
           const list = await page.getOperatorList();
           hasImages = list.fnArray.some((f: number) => ops.has(f));
         }
-        yield { page: n, items, hasImages };
+        yield { page: n, items, height: page.view[3] ?? 842, hasImages };
       } catch (err) {
         if (err instanceof IngestError) throw err;
         throw classify(err);
