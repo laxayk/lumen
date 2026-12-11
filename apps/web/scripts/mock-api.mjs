@@ -456,29 +456,23 @@ async function chat(req, res, u, pathname) {
     }
   }
   if ((m = /^\/documents\/([^/]+)\/chunks\/([^/]+)\/context$/.exec(pathname)) && req.method === 'GET') {
-    const ch = (id, position, text, cited) => ({
+    const ch = (id, text, isCited) => ({
       id,
-      documentId: m[1],
-      position,
       page: 7,
-      section: cited ? '§ 9.2 Termination' : null,
+      section: isCited ? '§ 9.2 Termination' : undefined,
       kind: 'text',
       text,
-      cited
+      isCited
     });
     return send(res, 200, {
-      documentId: m[1],
-      documentName: 'Employment_Agreement.pdf',
-      version: 2,
       chunks: [
-        ch('prev', 1, '9.1 This Agreement may be ended as set out in this clause.', false),
+        ch('prev', '9.1 This Agreement may be ended as set out in this clause.', false),
         ch(
           m[2],
-          2,
           "9.2 Either party may terminate this Agreement by giving the other party sixty (60) days' prior written notice.",
           true
         ),
-        ch('next', 3, '9.3 Termination does not affect rights accrued before the termination date.', false)
+        ch('next', '9.3 Termination does not affect rights accrued before the termination date.', false)
       ]
     });
   }

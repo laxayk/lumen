@@ -149,7 +149,7 @@ test('Summary tab: AI label, topics, injection warning, facts; suggested questio
   page
 }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Vendor_Contract_Draft.pdf' }).click();
+  await page.getByRole('button', { name: 'Vendor_Contract_Draft.pdf', exact: true }).click();
   await page.getByRole('tab', { name: 'Summary' }).click();
   await expect(page.getByText('AI-generated overview')).toBeVisible();
   await expect(page.getByText('Fees & payment')).toBeVisible();
@@ -171,7 +171,7 @@ test('Summary tab: AI label, topics, injection warning, facts; suggested questio
 
 test('Summary shows an empty state when generation failed, with retry', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Q3_Financial_Report.pdf' }).click();
+  await page.getByRole('button', { name: 'Q3_Financial_Report.pdf', exact: true }).click();
   await page.getByRole('tab', { name: 'Summary' }).click();
   await expect(page.getByText("We couldn't write a summary")).toBeVisible();
   await page.getByRole('button', { name: 'Try again' }).click();

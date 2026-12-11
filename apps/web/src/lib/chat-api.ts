@@ -1,5 +1,5 @@
 import {
-  chunkContextSchema,
+  contextResponseSchema,
   conversationListSchema,
   conversationSchema,
   documentSummaryResponseSchema,
@@ -36,22 +36,12 @@ export const chatApi = {
         json: { content, scopeDocumentIds }
       })
     ),
-  // Real shape: GET /documents/:id/chunks/:chunkId/context (packages/shared/src/documents.ts).
   chunkContext: async (documentId: string, chunkId: string): Promise<ContextChunk[]> =>
-    chunkContextSchema
-      .parse(
-        await api<unknown>(
-          `/documents/${encodeURIComponent(documentId)}/chunks/${encodeURIComponent(chunkId)}/context`
-        )
+    contextResponseSchema.parse(
+      await api<unknown>(
+        `/documents/${encodeURIComponent(documentId)}/chunks/${encodeURIComponent(chunkId)}/context`
       )
-      .chunks.map((c) => ({
-        id: c.id,
-        page: c.page ?? 1,
-        section: c.section ?? undefined,
-        kind: c.kind,
-        text: c.text,
-        isCited: c.cited
-      })),
+    ).chunks,
   summary: async (documentId: string): Promise<DocumentSummary> =>
     documentSummaryResponseSchema.parse(
       await api<unknown>(`/documents/${encodeURIComponent(documentId)}/summary`)

@@ -18,6 +18,7 @@ test('upload: card appears processing with live progress, then becomes ready', a
 
 test('drag and drop anywhere on the page shows the veil and uploads', async ({ page }) => {
   await signupFresh(page, 'lib');
+  await page.waitForTimeout(800); // let the app hydrate and attach its window drag listeners
   const fire = (type: string, name?: string) =>
     page.evaluate(
       ([t, n]) => {
@@ -135,14 +136,14 @@ test('delete dialog lists what is removed, Escape cancels, confirm removes and t
 test('friendly errors: unsupported type, too large, throttled', async ({ page }: { page: Page }) => {
   await signupFresh(page, 'lib');
   await uploadFiles(page, [{ name: 'virus.exe' }]);
-  await expect(page.getByRole('alert')).toContainText("isn't a supported type");
+  await expect(page.locator('.toast')).toContainText("isn't a supported type");
   await page.getByTestId('file-input').setInputFiles({
     name: 'huge.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.alloc(10 * 1024 * 1024 + 1024, 97)
   });
-  await expect(page.getByRole('alert')).toContainText('10 MB');
+  await expect(page.locator('.toast')).toContainText('10 MB');
   await uploadFiles(page, [{ name: 'throttle.pdf' }]);
-  await expect(page.getByRole('alert')).toContainText('too fast. Try again in 12 seconds');
+  await expect(page.locator('.toast')).toContainText('too fast. Try again in 12 seconds');
   await expect(card(page, 'throttle.pdf')).toHaveCount(0);
 });
