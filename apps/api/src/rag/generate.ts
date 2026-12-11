@@ -47,8 +47,8 @@ export const AGGREGATION_CAVEAT =
   'Note: this is based only on the rows retrieved from your documents and may not be a complete total.';
 
 /** Prevent a passage from closing/forging a delimiter. */
-const defang = (s: string) => s.replace(/<<<|>>>/g, '‹‹‹');
-const attr = (s: string) => defang(s).replace(/["\n\r]/g, ' ');
+export const defang = (s: string) => s.replace(/<<<|>>>/g, '‹‹‹');
+export const attr = (s: string) => defang(s).replace(/["\n\r]/g, ' ');
 
 export function buildAnswerPrompt(question: string, chunks: RetrievedChunk[]): ChatMessage[] {
   const passages = chunks
