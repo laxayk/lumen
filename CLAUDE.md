@@ -44,6 +44,20 @@ TypeScript everywhere. `apps/web` Next.js (App Router) + Tailwind. `apps/api` Ex
 
 Outcome and Tests boxes in the ticket are ticked; `npm run check` passes; no secrets or document content in code, logs or fixtures; README decision note added if the ticket implements a decision; `plan/PROMPTS.md` and `plan/AI_MISTAKES.md` updated when relevant.
 
+## Working with sub-agents (lead + developers + QA)
+
+How the build is organised when several AI agents work in parallel:
+
+- **One lead** (the main Claude session) plans, assigns tickets, merges into `develop`, updates the backlog board and the AI logs. **Up to 3 developer agents** build; **up to 2 QA/reviewer agents** check.
+- **Disjoint ownership, no overlap.** Each developer owns separate directories: A = `packages/shared` and the API platform (`apps/api/src/{config,app,server,http,middleware,logger,db,repo,routes}`, drizzle config); B = `apps/api/src/{embed,ingest,rag,llm}` and test fixtures; C = `apps/web`. Never edit another agent's area; if you need something from it, say so in your report.
+- **One git worktree per developer** (`../lumen-wt-a`, `-b`, `-c`), each on its own `feature/LUM-xxx-name` branch off `develop`. Stacked tickets branch from the previous feature branch and say so. **Only the lead merges into `develop`** (`--no-ff`). Developers never push, never merge to `develop`, never touch other worktrees.
+- **Shared files** (root `package.json`, `package-lock.json`, config): change only when unavoidable, keep the change minimal and call it out. On a lockfile conflict, take `develop`'s lock and run `npm install`.
+- **Agents do not edit `plan/`.** They report which ticket checkboxes are truly satisfied, deviations, and any mistakes they made or caught; the lead updates `plan/backlog` and `plan/AI_MISTAKES.md`.
+- **Commits** by the repository owner only; agents never set `--author`, change git config, or add co-author/generated-by lines.
+- **Integration points are explicit.** The API contract (errors `{ error: { code, message } }`, auth routes, cookie `lumen_session`) lives in `packages/shared`; the ingestion types live in `apps/api/src/ingest/types.ts`; `createApp()` mounts routers from a registry so adding a route is a one-line change.
+- **QA agents** verify against each ticket's Given/When/Then scenarios, run the suites, try to break isolation (two-user checks, mutation check: remove a `user_id` filter and confirm a test fails), and check the bigger picture against `plan/BRIEF.md`. A ticket is not Done until QA has no open findings.
+- **Local environment.** No Docker here. Dev database: Homebrew Postgres 16 + pgvector on localhost:5432 (macOS user, no password), one database per developer (`lumen_a`, `lumen_b`, plus `_test`). Never share databases between agents. Embedding model files are cached in a gitignored folder.
+
 ## Working with AI (process rules learned the hard way)
 
 - Re-read `../plan/BRIEF.md` before each epic. Keep `plan/PROMPTS.md` and `plan/AI_MISTAKES.md` updated as you go.
