@@ -81,6 +81,8 @@ export const documents = pgTable(
     mime: text('mime').notNull(),
     size: integer('size').notNull(),
     pages: integer('pages'),
+    /** How many times ingestion has started for this row (crash-loop guard, see the worker). */
+    ingestAttempts: integer('ingest_attempts').notNull().default(0),
     /** 1-based pages that yielded no text (null = not known / not applicable). */
     emptyPages: integer('empty_pages').array(),
     /** 1-based pages whose text was partly dropped as unreliable. */

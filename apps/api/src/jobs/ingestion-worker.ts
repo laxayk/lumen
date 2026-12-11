@@ -25,6 +25,22 @@ export interface IngestionWorkerOptions {
   parse?: Parser;
   /** Injection scan + AI summary after the document is ready. Failures never affect `ready`. */
   analyse?: Analyser;
+  /** Wall-clock limit for the parse step and for analysis (default 120 s). */
+  timeoutMs?: number;
+  /** A document whose ingestion starts more than this many times is failed (default 2). */
+  maxAttempts?: number;
+}
+
+/** A job failure with a message that is safe and useful to show to the user. */
+class JobFailure extends Error {}
+
+function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new JobFailure(message)), ms);
+  });
+  // The underlying work cannot be cancelled; it is abandoned (its result is ignored).
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
 const GENERIC_FAILURE = 'Processing failed unexpectedly. Please delete the document and upload it again.';
@@ -144,7 +160,7 @@ export class IngestionWorker implements IngestionQueue {
         logger.info({ documentId }, 'ingestion cancelled');
         return;
       }
-      const message = err instanceof IngestError ? err.message : GENERIC_FAILURE;
+      const message = err instanceof IngestError || err instanceof JobFailure ? err.message : GENERIC_FAILURE;
       logger.warn({ err, documentId }, 'ingestion failed');
       try {
         await repos.chunks.deleteByDocument(userId, documentId);
@@ -167,6 +183,13 @@ export class IngestionWorker implements IngestionQueue {
     const { repos } = this.o;
     const doc = await repos.documents.get(userId, documentId);
     if (!doc || doc.status !== 'processing') throw new Skipped();
+    // Crash-loop guard: a file that kills the process would otherwise be re-queued on every boot.
+    const attempts = await repos.documents.incrementAttempts(userId, documentId);
+    if (attempts !== undefined && attempts > (this.o.maxAttempts ?? 2)) {
+      throw new JobFailure(
+        'Processing this file was interrupted repeatedly, so it was stopped. Try a different export of the document.'
+      );
+    }
     const file = await repos.documents.getFile(userId, documentId);
     if (!file) throw new IngestError('corrupt', 'The stored file is missing. Please upload it again.');
 
@@ -175,7 +198,11 @@ export class IngestionWorker implements IngestionQueue {
       lowConfidencePages: []
     };
     this.setProgress(k, { stage: 'parsing', page: null, totalPages: null, label: 'Reading the document' });
-    const parsed = await (this.o.parse ?? defaultParser)(new Uint8Array(file), doc.mime);
+    const parsed = await withTimeout(
+      (this.o.parse ?? defaultParser)(new Uint8Array(file), doc.mime),
+      this.o.timeoutMs ?? 120_000,
+      'Reading this document took too long and was stopped. Try a smaller or simpler file.'
+    );
     // Pages the parser could not read are stored with the document so the UI can say so.
     coverage = { emptyPages: parsed.emptyPages ?? [], lowConfidencePages: parsed.lowConfidencePages ?? [] };
     this.checkCancelled(k);
@@ -251,10 +278,14 @@ export class IngestionWorker implements IngestionQueue {
     if (!this.o.analyse) return;
     try {
       this.setProgressFor(userId, documentId, 'Summarising');
-      const result = await this.o.analyse({
-        userId,
-        chunks: chunks.map((c) => ({ text: c.text, page: c.page, section: c.section }))
-      });
+      const result = await withTimeout(
+        this.o.analyse({
+          userId,
+          chunks: chunks.map((c) => ({ text: c.text, page: c.page, section: c.section }))
+        }),
+        this.o.timeoutMs ?? 120_000,
+        'summary timed out'
+      );
       await this.o.repos.documents.update(userId, documentId, toDocumentColumns(result));
     } catch (err) {
       this.o.logger.warn({ err, documentId }, 'document analysis failed (document stays ready)');

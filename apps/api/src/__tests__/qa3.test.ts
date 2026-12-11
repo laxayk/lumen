@@ -259,3 +259,73 @@ describe('(2) a question in flight while its document is replaced', () => {
     expect(title).toBe('New chat');
   });
 });
+
+describe('(4) crash loop guard and job timeouts', () => {
+  const okParse = async () => ({
+    pages: [{ page: 1, blocks: [{ kind: 'text' as const, text: 'some readable text' }] }]
+  });
+  const mkWorker = (over: Partial<ConstructorParameters<typeof IngestionWorker>[0]> = {}) =>
+    new IngestionWorker({
+      repos: t.repos,
+      logger,
+      parse: okParse,
+      loadTokenCounter: async () => (s) => s.split(/\s+/).length,
+      embed: async (x) => x.map(() => axisVector(2)),
+      ...over
+    });
+  let n = 0;
+  const stuckDoc = async (attempts: number) => {
+    const d = await t.repos.documents.create(t.a.id, {
+      name: `loop-${++n}.txt`,
+      sha256: `loop-${n}-${Math.random()}`,
+      mime: 'text/plain',
+      size: 1,
+      file: Buffer.from('x')
+    });
+    await t.h.sql`update documents set ingest_attempts = ${attempts} where id = ${d.id}`;
+    return d;
+  };
+
+  it('a document that already started twice is failed on the next boot without being parsed', async () => {
+    let parsed = 0;
+    const w = mkWorker({ parse: async () => (parsed++, okParse()) });
+    const d = await stuckDoc(2);
+    await w.recover();
+    await w.idle();
+    const row = await t.repos.documents.get(t.a.id, d.id);
+    expect(row).toMatchObject({ status: 'failed' });
+    expect(row?.error).toMatch(/interrupted repeatedly/);
+    expect(parsed).toBe(0);
+    expect(await t.repos.chunks.countByDocument(t.a.id, d.id)).toBe(0);
+  });
+
+  it('the first two starts are allowed: the counter goes up and a normal run still completes', async () => {
+    const w = mkWorker();
+    const d = await stuckDoc(1); // one earlier interrupted start
+    await w.recover();
+    await w.idle();
+    const row = await t.repos.documents.get(t.a.id, d.id);
+    expect(row?.status).toBe('ready');
+    const attempts = await t.h.sql`select ingest_attempts n from documents where id = ${d.id}`;
+    expect(attempts[0]?.n).toBe(2);
+  });
+
+  it('parsing is stopped after the time limit with a readable reason', async () => {
+    const w = mkWorker({ parse: () => new Promise(() => undefined), timeoutMs: 150 });
+    const d = await stuckDoc(0);
+    w.enqueue(t.a.id, d.id);
+    await w.idle();
+    const row = await t.repos.documents.get(t.a.id, d.id);
+    expect(row).toMatchObject({ status: 'failed' });
+    expect(row?.error).toMatch(/took too long/);
+    expect(await t.repos.chunks.countByDocument(t.a.id, d.id)).toBe(0);
+  });
+
+  it('a hanging summary never blocks or undoes ready', async () => {
+    const w = mkWorker({ analyse: () => new Promise(() => undefined), timeoutMs: 150 });
+    const d = await stuckDoc(0);
+    w.enqueue(t.a.id, d.id);
+    await w.idle();
+    expect(await t.repos.documents.get(t.a.id, d.id)).toMatchObject({ status: 'ready', isCurrent: true });
+  });
+});

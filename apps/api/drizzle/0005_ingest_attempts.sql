@@ -1,0 +1,1 @@
+ALTER TABLE "documents" ADD COLUMN "ingest_attempts" integer DEFAULT 0 NOT NULL;

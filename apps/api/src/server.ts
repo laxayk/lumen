@@ -43,7 +43,9 @@ function main(): void {
   const worker = new IngestionWorker({
     repos,
     logger,
-    embed: (texts) => embedPassages(texts),
+    embed: (texts) => embedPassages(texts, env.EMBED_BATCH),
+    batchSize: env.EMBED_BATCH,
+    timeoutMs: env.INGEST_TIMEOUT_MS,
     loadTokenCounter,
     concurrency: env.INGEST_CONCURRENCY,
     analyse
