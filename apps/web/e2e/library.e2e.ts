@@ -133,7 +133,11 @@ test('delete dialog lists what is removed, Escape cancels, confirm removes and t
   );
 });
 
-test('friendly errors: unsupported type, too large, throttled', async ({ page }: { page: Page }) => {
+test('friendly errors: unsupported type, too large, throttled, quota, busy', async ({
+  page
+}: {
+  page: Page;
+}) => {
   await signupFresh(page, 'lib');
   await uploadFiles(page, [{ name: 'virus.exe' }]);
   await expect(page.locator('.toast')).toContainText("isn't a supported type");
@@ -146,4 +150,10 @@ test('friendly errors: unsupported type, too large, throttled', async ({ page }:
   await uploadFiles(page, [{ name: 'throttle.pdf' }]);
   await expect(page.locator('.toast')).toContainText('too fast. Try again in 12 seconds');
   await expect(card(page, 'throttle.pdf')).toHaveCount(0);
+  await uploadFiles(page, [{ name: 'quota.pdf' }]);
+  await expect(page.locator('.toast')).toContainText('You have used your 200 MB of storage');
+  await uploadFiles(page, [{ name: 'busy.pdf' }]);
+  await expect(page.locator('.toast')).toContainText(
+    'Lumen is busy processing other uploads. Try again in 20 seconds'
+  );
 });

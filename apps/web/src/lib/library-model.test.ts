@@ -52,6 +52,24 @@ describe('toLibDocs', () => {
   });
 });
 
+describe('card facts and new upload errors', () => {
+  it('takes tables and injection counts from the DTO', () => {
+    const [item] = toLibDocs([doc({ tablesDetected: 3, injectionCount: 1 })]);
+    expect(item).toMatchObject({ tables: 3, injection: 1 });
+  });
+  it('shows the quota message and a retry time for service_busy', () => {
+    expect(
+      mapUploadError(new ApiError(413, 'quota_exceeded', 'You have used your 200 MB of storage.'), 'a.pdf')
+    ).toEqual({
+      kind: 'message',
+      message: 'You have used your 200 MB of storage.'
+    });
+    expect(mapUploadError(new ApiError(503, 'service_busy', 'Lumen is busy', 20), 'a.pdf')).toMatchObject({
+      message: expect.stringContaining('Try again in 20 seconds')
+    });
+  });
+});
+
 describe('progress and polling', () => {
   it('maps pages to a percentage and falls back to stages', () => {
     expect(progressPct({ stage: 'embedding', page: 6, totalPages: 12, label: '' })).toBe(49);

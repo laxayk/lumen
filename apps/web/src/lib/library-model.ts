@@ -20,7 +20,7 @@ export type LibDoc = {
   updating: { version: number; label: string | null; pct: number | null } | null;
   /** A newer version failed; the current one is unchanged. */
   failedUpdate: { version: number; error: string } | null;
-  /** From the lazily fetched summary (see use-doc-facts). */
+  /** From the documents list (card facts). */
   tables?: number;
   injection?: number;
   /** Optional page lists the API may send (documents with unreadable pages). */
@@ -67,6 +67,8 @@ export function toLibDocs(docs: DocumentDto[]): LibDoc[] {
       status: shown.status,
       pages: shown.pages,
       createdAt: shown.createdAt,
+      tables: shown.tablesDetected,
+      injection: shown.injectionCount,
       emptyPages: pageList(shown, 'emptyPages'),
       lowConfidencePages: pageList(shown, 'lowConfidencePages'),
       progressLabel: own.label,
