@@ -48,7 +48,7 @@ describe('filenames', () => {
     expect(await rows(t.a.id)).toBe(before);
   });
 
-  it.fails(
+  it(
     'DEFECT a legitimate long file name loses its extension (cut at 200 chars) and is rejected as 415',
     async () => {
       const r = await up(`${'n'.repeat(210)}.txt`, Buffer.from('hello long name'));
@@ -56,7 +56,7 @@ describe('filenames', () => {
     }
   );
 
-  it.fails(
+  it(
     'DEFECT bidi override characters survive in the stored name (extension spoofing in the UI)',
     async () => {
       const r = await up('invoice‮txt.exe.txt', Buffer.from('hello bidi'));
@@ -186,7 +186,7 @@ describe('multipart edge cases', () => {
 });
 
 describe('races', () => {
-  it.fails(
+  it(
     'DEFECT 8 concurrent identical uploads: exactly one 202, the rest 409, never a 500, one row',
     async () => {
       const body = pdfBytes('race-identical');
@@ -199,7 +199,7 @@ describe('races', () => {
     }
   );
 
-  it.fails('DEFECT identical bytes under different names, concurrently: only one row may exist', async () => {
+  it('DEFECT identical bytes under different names, concurrently: only one row may exist', async () => {
     const body = pdfBytes('race-names');
     const before = await rows(t.a.id);
     await Promise.all(Array.from({ length: 6 }, (_, i) => up(`race-n${i}.pdf`, body)));
@@ -272,7 +272,7 @@ describe('FTS / SQL injection', () => {
     expect(Array.isArray(emptyScope) || emptyScope instanceof Error).toBe(true);
   });
 
-  it.fails(
+  it(
     'DEFECT Devanagari (combining marks) is split by the tokenizer, so exact-word keyword search misses',
     async () => {
       const d = await t.repos.documents.create(t.a.id, {

@@ -148,7 +148,7 @@ describe('credentials handling', () => {
     expect(Math.abs(med(a) - med(b)) / Math.max(med(a), med(b))).toBeLessThan(0.5);
   });
 
-  it('password edge cases: 128 ok, 129 and 100 KB are 400 without hashing, non-strings and prototype tricks are 400', async () => {
+  it('password edge cases: 128 ok, 257 (max is 256) and 90 KB are 400 without hashing, non-strings and prototype tricks are 400', async () => {
     const ok = await request(mk())
       .post('/auth/signup')
       .send({ email: 'pw128@example.test', password: 'p'.repeat(128) });
@@ -163,7 +163,7 @@ describe('credentials handling', () => {
       (
         await request(mk())
           .post('/auth/signup')
-          .send({ email: 'pw129@example.test', password: 'p'.repeat(129) })
+          .send({ email: 'pw129@example.test', password: 'p'.repeat(257) })
       ).status
     ).toBe(400);
     expect(
@@ -314,8 +314,8 @@ describe('CORS and headers', () => {
     expect(Object.keys(r.body).sort()).toEqual(['db', 'status']);
   });
 
-  it.fails(
-    'DEFECT authenticated JSON has no Cache-Control: no-store (back button / shared machine after logout)',
+  it(
+    'authenticated JSON carries Cache-Control: no-store (fixed) (back button / shared machine after logout)',
     async () => {
       const r = await t.asUserA(request(mk()).get('/documents'));
       expect(r.headers['cache-control']).toMatch(/no-store/);
