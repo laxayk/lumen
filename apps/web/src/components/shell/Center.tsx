@@ -1,9 +1,9 @@
 'use client';
 import type { Conversation, Message } from '@lumen/shared';
-import { useRouter } from 'next/navigation';
 import type { ChatError } from '@/lib/use-chat';
-import type { MockDoc } from '@/lib/mock/workspace';
+import type { LibDoc } from '@/lib/library-model';
 import { setPanel, togglePanel } from '@/lib/panel-store';
+import { DropVeil } from '../library/Dialogs';
 import { Composer } from '../chat/Composer';
 import { ScopeMenu } from '../chat/ScopeMenu';
 import { Thread, type Lit } from '../chat/Thread';
@@ -32,9 +32,11 @@ export function Center({
   onShowSearched,
   onSearchOnly,
   onToggleSidebar,
-  sidebarOpen
+  sidebarOpen,
+  onPickFiles,
+  veil
 }: {
-  docs: MockDoc[];
+  docs: LibDoc[];
   chat: ChatView;
   lit: Lit;
   /** Suggested questions for the single scoped document (from its summary), if any. */
@@ -47,11 +49,13 @@ export function Center({
   onSearchOnly: (documentName: string) => void;
   onToggleSidebar: () => void;
   sidebarOpen: boolean;
+  onPickFiles: () => void;
+  /** True while files are dragged over the window (drop veil). */
+  veil: boolean;
 }) {
   const panel = useHtmlAttr<'open' | 'collapsed'>('data-panel', 'open');
-  const router = useRouter();
-  const hasDocs = docs.length > 0;
   const ready = docs.filter((d) => d.status === 'ready');
+  const hasDocs = ready.length > 0;
   const scoped =
     chat.scope && chat.scope.length === 1 ? docs.find((d) => d.id === chat.scope?.[0]) : undefined;
   const scopeNames = (chat.scope ? docs.filter((d) => chat.scope?.includes(d.id)) : ready).map((d) => d.name);
@@ -150,12 +154,8 @@ export function Center({
               with the proof.
             </p>
             <div className="sugg" style={{ justifyContent: 'center' }}>
-              {/* Upload arrives with the library ticket; the sample button loads the mock layer. */}
-              <button type="button" aria-disabled="true" title="Uploading arrives in an upcoming update">
+              <button type="button" onClick={onPickFiles}>
                 Upload a PDF
-              </button>
-              <button type="button" onClick={() => router.push('/app?demo=1')}>
-                Try a sample document
               </button>
               <button type="button" onClick={() => setPanel('open')}>
                 How does Lumen stay private?
@@ -180,6 +180,7 @@ export function Center({
         onScope={onScope}
         onSend={onSend}
       />
+      {veil && <DropVeil />}
     </main>
   );
 }

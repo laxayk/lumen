@@ -1,9 +1,9 @@
-/* global process, URL, console, setTimeout */
+/* global process, URL, console, setTimeout, Buffer */
 // Tiny stand-in for the Express API (contract only) so the web app can be developed and tested alone.
 // Usage: PORT=4010 node scripts/mock-api.mjs   then   API_URL=http://localhost:4010 npm run dev -w @lumen/web
 // In-memory, no persistence. NOT part of the product.
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 const port = Number(process.env.PORT ?? 4010);
 const users = new Map(); // email -> { id, email, password }
@@ -191,6 +191,212 @@ const SUMMARIES = {
   }
 };
 const retried = new Set();
+
+// ---- Documents contract (mirrors apps/api/src/routes/documents.ts closely; time-based ingestion, no timers). ----
+const INGEST_MS = Number(process.env.MOCK_INGEST_MS ?? 1500);
+const library = new Map(); // userId -> row[]
+const rowsOf = (u) => (library.has(u.id) ? library.get(u.id) : library.set(u.id, []).get(u.id));
+const extOf = (n) => (n.includes('.') ? n.split('.').pop().toLowerCase() : '');
+const MIMES = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain',
+  md: 'text/markdown'
+};
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+  });
+}
+/** Minimal multipart parser: returns { name, data } of the `file` part. */
+function parseFile(req, body) {
+  const m = /boundary=(?:"([^"]+)"|([^;]+))/.exec(req.headers['content-type'] ?? '');
+  if (!m) return null;
+  const delim = Buffer.from(`--${m[1] ?? m[2]}`);
+  let pos = body.indexOf(delim);
+  while (pos >= 0) {
+    const next = body.indexOf(delim, pos + delim.length);
+    if (next < 0) break;
+    const part = body.subarray(pos + delim.length + 2, next - 2);
+    const split = part.indexOf('\r\n\r\n');
+    const head = part.subarray(0, split).toString('utf8');
+    const fn = /name="file"; filename="([^"]*)"/.exec(head);
+    if (fn) return { name: fn[1], data: part.subarray(split + 4) };
+    pos = next;
+  }
+  return null;
+}
+function settle(rows) {
+  const now = Date.now();
+  for (const r of rows) {
+    if (r.status !== 'processing' || now - r.created < r.dur) continue;
+    r.status = r.outcome;
+    if (r.status === 'failed') r.error = "No text layer found. Scanned PDFs aren't supported yet.";
+    else if (!r.isCurrent) {
+      // replace finished: the new version becomes current and older versions disappear
+      for (let i = rows.length - 1; i >= 0; i--)
+        if (rows[i].name === r.name && rows[i].version < r.version) rows.splice(i, 1);
+      r.isCurrent = true;
+    }
+  }
+}
+function dto(r) {
+  const t = Date.now() - r.created;
+  let progress;
+  if (r.status === 'processing') {
+    const f = Math.min(1, t / r.dur);
+    if (f < 0.12) progress = { stage: 'queued', page: null, totalPages: null, label: 'Waiting to start…' };
+    else if (f < 0.65) {
+      const page = Math.max(1, Math.ceil(((f - 0.12) / 0.53) * 12));
+      progress = { stage: 'parsing', page, totalPages: 12, label: `Reading page ${page} of 12` };
+    } else if (f < 0.93) {
+      const page = Math.max(1, Math.ceil(((f - 0.65) / 0.28) * 12));
+      progress = { stage: 'embedding', page, totalPages: 12, label: `Embedding page ${page} of 12` };
+    } else progress = { stage: 'saving', page: null, totalPages: null, label: 'Saving…' };
+  }
+  return {
+    id: r.id,
+    name: r.name,
+    version: r.version,
+    isCurrent: r.isCurrent,
+    status: r.status,
+    error: r.error ?? null,
+    mime: MIMES[extOf(r.name)] ?? 'application/octet-stream',
+    size: r.size,
+    pages: r.status === 'ready' ? 12 : null,
+    summary: null,
+    suggestedQuestions: null,
+    createdAt: new Date(r.created).toISOString(),
+    ...(progress ? { progress } : {})
+  };
+}
+function makeRow(file, name, version, isCurrent) {
+  const slow = /slow/i.test(name);
+  return {
+    id: randomUUID(),
+    name,
+    version,
+    isCurrent,
+    status: 'processing',
+    error: null,
+    size: file.data.length,
+    sha: createHash('sha256').update(file.data).digest('hex'),
+    created: Date.now(),
+    dur: slow ? INGEST_MS * 4 : INGEST_MS,
+    outcome: /scan/i.test(name) ? 'failed' : 'ready'
+  };
+}
+async function documents(req, res, u, pathname, query) {
+  const rows = rowsOf(u);
+  settle(rows);
+  let m;
+  const latestByName = (name) => rows.filter((r) => r.name === name).sort((a, b) => b.version - a.version)[0];
+  const intake = async () => {
+    const body = await readBody(req);
+    if (body.length > 10 * 1024 * 1024 + 4096)
+      return { fail: () => err(res, 413, 'payload_too_large', 'File is larger than the 10 MB limit') };
+    const file = parseFile(req, body);
+    if (!file) return { fail: () => err(res, 400, 'file_required', 'Attach a file in the "file" field') };
+    if (file.data.length > 10 * 1024 * 1024)
+      return { fail: () => err(res, 413, 'payload_too_large', 'File is larger than the 10 MB limit') };
+    if (/throttle/i.test(file.name))
+      return {
+        fail: () =>
+          send(res, 429, {
+            error: { code: 'rate_limited', message: 'Too many uploads', retryAfterSeconds: 12 }
+          })
+      };
+    if (!MIMES[extOf(file.name)])
+      return {
+        fail: () =>
+          err(
+            res,
+            415,
+            'unsupported_type',
+            'Unsupported or corrupt file. Upload a PDF, DOCX, TXT or MD file whose contents match its extension.'
+          )
+      };
+    const sha = createHash('sha256').update(file.data).digest('hex');
+    const same = rows.find(
+      (r) => r.sha === sha && r.status !== 'failed' && (r.isCurrent || r.status === 'processing')
+    );
+    if (same)
+      return {
+        fail: () =>
+          send(res, 409, {
+            error: {
+              code: 'duplicate',
+              message: `This exact file is already uploaded as "${same.name}"`,
+              documentId: same.id
+            }
+          })
+      };
+    return { file };
+  };
+  if (pathname === '/documents' && req.method === 'POST') {
+    const got = await intake();
+    if (got.fail) return got.fail();
+    const latest = latestByName(got.file.name);
+    if (latest && latest.status !== 'failed') {
+      if (query.get('keepBoth') !== 'true')
+        return send(res, 409, {
+          error: {
+            code: 'replace_required',
+            message: `A document named "${got.file.name}" already exists with different content. Replace it to upload a new version.`,
+            documentId: latest.id
+          }
+        });
+      const dot = got.file.name.lastIndexOf('.');
+      let n = 2,
+        copy;
+      do {
+        copy = `${got.file.name.slice(0, dot)} (${n++})${got.file.name.slice(dot)}`;
+      } while (latestByName(copy));
+      const row = makeRow(got.file, copy, 1, true);
+      rows.push(row);
+      return send(res, 202, { id: row.id, status: 'processing' });
+    }
+    const row = makeRow(got.file, got.file.name, latest ? latest.version + 1 : 1, true);
+    rows.push(row);
+    return send(res, 202, { id: row.id, status: 'processing' });
+  }
+  if (pathname === '/documents' && req.method === 'GET') {
+    return send(res, 200, { documents: rows.filter((r) => r.isCurrent || r.status !== 'ready').map(dto) });
+  }
+  if ((m = /^\/documents\/([^/]+)\/replace$/.exec(pathname)) && req.method === 'POST') {
+    const target = rows.find((r) => r.id === m[1]);
+    if (!target) return err(res, 404, 'not_found', 'Document not found');
+    const got = await intake();
+    if (got.fail) return got.fail();
+    const latest = latestByName(target.name);
+    if (latest.status === 'processing')
+      return send(res, 409, {
+        error: {
+          code: 'replace_in_progress',
+          message: 'A new version of this document is still being processed. Wait for it to finish.',
+          documentId: latest.id
+        }
+      });
+    if (extOf(got.file.name) !== extOf(target.name))
+      return err(res, 415, 'unsupported_type', 'The new version must be the same file type as the original.');
+    const row = makeRow(got.file, target.name, latest.version + 1, false);
+    rows.push(row);
+    return send(res, 202, { id: row.id, status: 'processing' });
+  }
+  if ((m = /^\/documents\/([^/]+)$/.exec(pathname))) {
+    const r = rows.find((x) => x.id === m[1]);
+    if (!r) return err(res, 404, 'not_found', 'Document not found');
+    if (req.method === 'GET') return send(res, 200, dto(r));
+    if (req.method === 'DELETE') {
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i].name === r.name) rows.splice(i, 1);
+      return send(res, 204);
+    }
+  }
+  return false;
+}
+
 async function chat(req, res, u, pathname) {
   const convMap = userConvs(u);
   let m;
@@ -250,40 +456,35 @@ async function chat(req, res, u, pathname) {
     }
   }
   if ((m = /^\/documents\/([^/]+)\/chunks\/([^/]+)\/context$/.exec(pathname)) && req.method === 'GET') {
+    const ch = (id, text, isCited) => ({
+      id,
+      page: 7,
+      section: isCited ? '§ 9.2 Termination' : undefined,
+      kind: 'text',
+      text,
+      isCited
+    });
     return send(res, 200, {
       chunks: [
-        {
-          id: 'prev',
-          page: 7,
-          kind: 'text',
-          text: '9.1 This Agreement may be ended as set out in this clause.',
-          isCited: false
-        },
-        {
-          id: m[2],
-          page: 7,
-          section: '§ 9.2 Termination',
-          kind: 'text',
-          text: "9.2 Either party may terminate this Agreement by giving the other party sixty (60) days' prior written notice.",
-          isCited: true
-        },
-        {
-          id: 'next',
-          page: 7,
-          kind: 'text',
-          text: '9.3 Termination does not affect rights accrued before the termination date.',
-          isCited: false
-        }
+        ch('prev', '9.1 This Agreement may be ended as set out in this clause.', false),
+        ch(
+          m[2],
+          "9.2 Either party may terminate this Agreement by giving the other party sixty (60) days' prior written notice.",
+          true
+        ),
+        ch('next', '9.3 Termination does not affect rights accrued before the termination date.', false)
       ]
     });
   }
   if ((m = /^\/documents\/([^/]+)\/summary(\/retry)?$/.exec(pathname))) {
-    let sum = SUMMARIES[m[1]];
-    if (!sum) return err(res, 404, 'not_found', 'Document not found.');
+    const row = rowsOf(u).find((r) => r.id === m[1]);
+    if (!row) return err(res, 404, 'not_found', 'Document not found.');
+    const key = /vendor/i.test(row.name) ? 'd4' : /q3|report/i.test(row.name) ? 'd2' : 'd1';
+    let sum = { ...SUMMARIES[key], documentName: row.name };
     if (m[2] && req.method === 'POST') {
       retried.add(m[1]);
     }
-    if (retried.has(m[1]) && m[1] === 'd2')
+    if (retried.has(m[1]) && key === 'd2')
       sum = {
         ...sum,
         status: 'ready',
@@ -353,6 +554,12 @@ createServer(async (req, res) => {
   if (/^\/(conversations|documents|_test)/.test(pathname)) {
     const u = sessionOf(req);
     if (!u) return err(res, 401, 'unauthorized', 'Not logged in.');
+    const q = new URL(req.url ?? '/', 'http://x').searchParams;
+    if (
+      /^\/documents(\/[^/]+(\/replace)?)?$/.test(pathname) &&
+      (await documents(req, res, u, pathname, q)) !== false
+    )
+      return;
     if ((await chat(req, res, u, pathname)) !== false) return;
   }
   return err(res, 404, 'not_found', 'Not found.');

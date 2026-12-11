@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { uploadReady } from './helpers';
 
 async function signup(page: Page, path = '/signup') {
   await page.goto(path);
@@ -32,9 +33,9 @@ test('panel collapses and expands via topbar icon, rail icon and the ] key; stat
 
 test('] does not toggle while typing', async ({ page }) => {
   await signup(page);
-  await page.goto('/app?demo=1');
+  await uploadReady(page, ['Employment_Agreement.pdf']);
   const html = page.locator('html');
-  // composer is only enabled with documents (demo layer)
+  // composer is only enabled with documents
   await page.getByLabel('Ask a question about your documents').focus();
   await page.keyboard.type(']');
   await expect(html).toHaveAttribute('data-panel', 'open');
@@ -45,7 +46,7 @@ test('narrow viewport starts collapsed; clicking a citation reopens with that pa
 }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
   await signup(page);
-  await page.goto('/app?demo=1');
+  await uploadReady(page, ['Employment_Agreement.pdf']);
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-panel', 'collapsed');
   await page.getByLabel('Ask a question about your documents').fill('What is the notice period?');

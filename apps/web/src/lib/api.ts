@@ -11,9 +11,18 @@ export class ApiError extends Error {
   readonly code: string;
   /** Present on 429 `rate_limited` responses. */
   readonly retryAfterSeconds?: number;
-  constructor(status: number, code: string, message: string, retryAfterSeconds?: number) {
+  /** Present on some 409s: the id of the existing document. */
+  readonly documentId?: string;
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    retryAfterSeconds?: number,
+    documentId?: string
+  ) {
     super(message);
     this.retryAfterSeconds = retryAfterSeconds;
+    this.documentId = documentId;
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
@@ -22,10 +31,20 @@ export class ApiError extends Error {
 
 export function parseErrorBody(status: number, body: unknown): ApiError {
   if (typeof body === 'object' && body !== null && 'error' in body) {
-    const e = (body as { error?: { code?: unknown; message?: unknown; retryAfterSeconds?: unknown } }).error;
+    const e = (
+      body as {
+        error?: { code?: unknown; message?: unknown; retryAfterSeconds?: unknown; documentId?: unknown };
+      }
+    ).error;
     if (e && typeof e.code === 'string' && typeof e.message === 'string') {
       const retry = typeof e.retryAfterSeconds === 'number' ? e.retryAfterSeconds : undefined;
-      return new ApiError(status, e.code, e.message, retry);
+      return new ApiError(
+        status,
+        e.code,
+        e.message,
+        retry,
+        typeof e.documentId === 'string' ? e.documentId : undefined
+      );
     }
   }
   return new ApiError(status, 'unknown_error', 'Something went wrong. Please try again.');

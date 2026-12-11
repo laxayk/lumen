@@ -1,9 +1,9 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { MockDoc } from '@/lib/mock/workspace';
+import type { LibDoc } from '@/lib/library-model';
 import { Icon } from '../Icon';
 
-export function scopeLabel(scope: string[] | null, docs: MockDoc[], readyCount: number): string {
+export function scopeLabel(scope: string[] | null, docs: LibDoc[], readyCount: number): string {
   if (docs.length === 0) return 'No documents yet';
   if (scope === null) return `All documents · ${readyCount} ready`;
   if (scope.length === 1) return docs.find((d) => d.id === scope[0])?.name ?? '1 document';
@@ -20,7 +20,7 @@ export function ScopeMenu({
 }: {
   variant: 'chip' | 'ghost';
   scope: string[] | null;
-  docs: MockDoc[];
+  docs: LibDoc[];
   onChange: (scope: string[] | null) => void;
   disabled?: boolean;
 }) {

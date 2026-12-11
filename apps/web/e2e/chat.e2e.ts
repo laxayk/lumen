@@ -1,14 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
+import { signupFresh, uploadReady } from './helpers';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
 async function start(page: Page) {
-  await page.goto('/signup');
-  await page.getByLabel('Email').fill(`chat${Date.now()}${Math.floor(Math.random() * 1000)}@example.com`);
-  await page.getByLabel('Password').fill('correct horse battery');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page).toHaveURL(/\/app/);
-  await page.goto('/app?demo=1');
+  await signupFresh(page, 'chat');
+  await uploadReady(page, [
+    'Employment_Agreement.pdf',
+    'Q3_Financial_Report.pdf',
+    'Vendor_Contract_Draft.pdf'
+  ]);
   await expect(page.getByLabel('Ask a question about your documents')).toBeEnabled();
 }
 const composer = (page: Page) => page.getByLabel('Ask a question about your documents');
@@ -148,7 +149,7 @@ test('Summary tab: AI label, topics, injection warning, facts; suggested questio
   page
 }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Vendor_Contract_Draft.pdf' }).click();
+  await page.getByRole('button', { name: 'Vendor_Contract_Draft.pdf', exact: true }).click();
   await page.getByRole('tab', { name: 'Summary' }).click();
   await expect(page.getByText('AI-generated overview')).toBeVisible();
   await expect(page.getByText('Fees & payment')).toBeVisible();
@@ -170,7 +171,7 @@ test('Summary tab: AI label, topics, injection warning, facts; suggested questio
 
 test('Summary shows an empty state when generation failed, with retry', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'Q3_Financial_Report.pdf' }).click();
+  await page.getByRole('button', { name: 'Q3_Financial_Report.pdf', exact: true }).click();
   await page.getByRole('tab', { name: 'Summary' }).click();
   await expect(page.getByText("We couldn't write a summary")).toBeVisible();
   await page.getByRole('button', { name: 'Try again' }).click();
