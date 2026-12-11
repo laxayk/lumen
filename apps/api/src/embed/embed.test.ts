@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeAll } from 'vitest';
-import { embedPassages, embedQuery, dot, EMBED_DIMS } from './index.js';
+import { embedPassages, embedQuery, dot, EMBED_DIMS, filterEmbeddable, fitsEmbedder } from './index.js';
 
 // Needs the model on disk or network access to the HF hub; skipped otherwise.
 let available = false;
@@ -64,4 +64,21 @@ describe('embedding service', () => {
     },
     120_000
   );
+
+  t('warns (counts only) when a text would be truncated, and rejects empty text', async () => {
+    const { vi } = await import('vitest');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const long = 'word '.repeat(700);
+    await embedPassages([long]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain('word word');
+    warn.mockRestore();
+    await expect(embedPassages(['   '])).rejects.toThrow(/filterEmbeddable/);
+  });
+
+  it('filterEmbeddable drops blanks and keeps indices', () => {
+    expect(filterEmbeddable(['a', ' ', '', 'b'])).toEqual({ texts: ['a', 'b'], indices: [0, 3] });
+    expect(fitsEmbedder(506)).toBe(true);
+    expect(fitsEmbedder(507)).toBe(false);
+  });
 });

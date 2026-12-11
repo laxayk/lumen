@@ -56,13 +56,46 @@ export async function countTokens(text: string): Promise<number> {
   return (tok.encode(text, { add_special_tokens: false }) as number[]).length;
 }
 
+/** Tokens added around the content by the prefix and special tokens. */
+export const EMBED_OVERHEAD_TOKENS = 6;
+
+/** True if the model would NOT truncate a passage with this many content tokens. */
+export const fitsEmbedder = (contentTokens: number) =>
+  contentTokens + EMBED_OVERHEAD_TOKENS <= EMBED_MAX_TOKENS;
+
+/**
+ * Worker helper: drops empty/whitespace-only texts (the model returns meaningless vectors for
+ * them). `indices` maps each kept text back to its position in the input.
+ */
+export function filterEmbeddable(texts: string[]): { texts: string[]; indices: number[] } {
+  const out: string[] = [];
+  const indices: number[] = [];
+  texts.forEach((t, i) => {
+    if (t.trim() !== '') {
+      out.push(t);
+      indices.push(i);
+    }
+  });
+  return { texts: out, indices };
+}
+
 async function embedWithPrefix(
   prefix: string,
   texts: string[],
   batchSize = DEFAULT_BATCH
 ): Promise<number[][]> {
   if (texts.length === 0) return [];
+  if (texts.some((t) => t.trim() === '')) throw new Error('embed: empty text; use filterEmbeddable() first');
   const extract = await getExtractor();
+  // Guard: the model silently truncates at 512 tokens, which would index only part of a chunk.
+  const counter = await loadTokenCounter();
+  const tooLong = texts.filter((t) => !fitsEmbedder(counter(t))).length;
+  if (tooLong > 0) {
+    // counts only, never the text
+    console.warn(
+      `[embed] ${tooLong} text(s) exceed ${EMBED_MAX_TOKENS} tokens with overhead and will be truncated`
+    );
+  }
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += batchSize) {
     const batch = texts.slice(i, i + batchSize).map((t) => prefix + t);

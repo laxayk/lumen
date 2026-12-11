@@ -11,7 +11,7 @@
  *   resort (header dropped for that piece) rather than truncated or dropped.
  * - Every chunk's `tokenCount` comes from the injected counter (default: estimateTokens).
  */
-import { estimateTokens, type TokenCounter } from './tokens.js';
+import { estimateTokens, MAX_CONTENT_TOKENS, type TokenCounter } from './tokens.js';
 import type { Block, Chunk, ParsedDocument } from './types.js';
 
 export interface ChunkOptions {
@@ -36,7 +36,8 @@ interface Unit {
 }
 
 export function chunkDocument(doc: ParsedDocument, options: ChunkOptions = {}): Chunk[] {
-  const max = options.maxTokens ?? 480;
+  // Never above what the embedder can take once prefix + special tokens are added.
+  const max = Math.min(options.maxTokens ?? 480, MAX_CONTENT_TOKENS);
   const target = Math.min(options.targetTokens ?? 400, max);
   const o: Resolved = {
     target,
