@@ -98,7 +98,6 @@ function SourceCard({
         <div
           role="button"
           tabIndex={0}
-          aria-label={`Light up source ${c.n}`}
           onClick={() => onLight(c.n)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -362,9 +361,13 @@ function SummaryTab({
   }
   if (state.phase === 'loading') {
     return (
-      <SpotCard className="summary" style={{ marginTop: 6 }} aria-busy="true">
+      <SpotCard className="summary" style={{ marginTop: 6 }} aria-busy="true" aria-label="Loading summary">
         <h4>Summary</h4>
-        <p>Loading summary…</p>
+        <div style={{ display: 'grid', gap: 8 }} aria-hidden="true">
+          <div className="skel" style={{ height: 12 }} />
+          <div className="skel" style={{ height: 12, width: '90%' }} />
+          <div className="skel" style={{ height: 12, width: '60%' }} />
+        </div>
       </SpotCard>
     );
   }

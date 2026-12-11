@@ -82,6 +82,15 @@ test('rate limit shows a retry time, then retry works', async ({ page }) => {
   await expect(page.locator('.msg-user')).toHaveCount(1);
 });
 
+test('503 llm_not_configured shows a friendly "answers unavailable" state', async ({ page }) => {
+  await start(page);
+  await ask(page, 'nokey what is the notice period?');
+  const card = page.getByRole('alert', { name: 'Answers unavailable' });
+  await expect(card).toContainText("Answers aren't switched on yet");
+  await expect(card).toContainText('no language-model key');
+  await expect(page.getByText('GROUNDED ANSWER')).toHaveCount(0);
+});
+
 test('server error shows an error card that can be retried', async ({ page }) => {
   await start(page);
   await ask(page, 'boom');

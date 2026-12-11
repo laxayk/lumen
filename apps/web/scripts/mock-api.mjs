@@ -191,6 +191,7 @@ const SUMMARIES = {
   }
 };
 const retried = new Set();
+const limitedUsers = new Set();
 
 // ---- Documents contract (mirrors apps/api/src/routes/documents.ts closely; time-based ingestion, no timers). ----
 const INGEST_MS = Number(process.env.MOCK_INGEST_MS ?? 1500);
@@ -427,8 +428,8 @@ async function chat(req, res, u, pathname) {
       const body = await readJson(req);
       const content = typeof body?.content === 'string' ? body.content.trim() : '';
       if (!content) return err(res, 400, 'validation_error', 'Question is required.');
-      if (content.toLowerCase().includes('ratelimit') && !entry.limited) {
-        entry.limited = true; // the first attempt is limited, the retry succeeds
+      if (content.toLowerCase().includes('ratelimit') && !limitedUsers.has(u.id)) {
+        limitedUsers.add(u.id); // the first attempt is limited, the retry succeeds
         return send(res, 429, {
           error: {
             code: 'rate_limited',
@@ -437,6 +438,8 @@ async function chat(req, res, u, pathname) {
           }
         });
       }
+      if (content.toLowerCase().includes('nokey'))
+        return err(res, 503, 'llm_not_configured', 'The AI service is not configured on this server.');
       if (content.toLowerCase().includes('boom'))
         return err(res, 500, 'internal_error', 'Something went wrong on our side.');
       await sleep(content.toLowerCase().includes('slow') ? 1800 : 400);
