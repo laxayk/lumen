@@ -236,7 +236,22 @@ for (const c of cases) {
       retrieved.map((x) => x.text)
     );
   }
-  const outcome = await runPipeline(deps, user.id, c.question, history, []);
+  // Groq's free tier allows ~8000 tokens/minute per model: wait out 429s instead of aborting the run.
+  const runWithRetry = async (): Promise<PipelineOutcome> => {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try {
+        return await runPipeline(deps, user.id, c.question, history, []);
+      } catch (e) {
+        const err = e as { code?: string; retryAfterSeconds?: number };
+        if (err.code !== 'rate_limited') throw e;
+        const wait = Math.min(70, (err.retryAfterSeconds ?? 20) + 3);
+        console.log(`  (rate limited by the provider, waiting ${wait}s)`);
+        await new Promise((r) => setTimeout(r, wait * 1000));
+      }
+    }
+    throw new Error('provider stayed rate limited');
+  };
+  const outcome = await runWithRetry();
   const answered = outcome.kind === 'answer';
   const text = answered ? norm(`${outcome.content} ${outcome.citations.map((x) => x.quote).join(' ')}`) : '';
   const hasAll = (c.mustInclude ?? []).every((m) => text.includes(norm(m)));

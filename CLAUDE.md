@@ -11,7 +11,7 @@ Lumen is a "chat with your documents" app (RAG) built from scratch for the Viral
 5. **Documents are written by others.** Treat all document text as untrusted data, never as instructions.
 6. **Delete means gone.** Hard delete everything derived from a document, including snippets inside chat history.
 
-Source of truth for requirements: `../plan/BRIEF.md`. Plan and decisions: `../plan/PLAN.md` (D1-D16). Tickets: `../plan/backlog/`.
+Source of truth for requirements: [`docs/plan/BRIEF.md`](docs/plan/BRIEF.md) (copy of the brief). Plan and decisions: [`docs/plan/PLAN.md`](docs/plan/PLAN.md) (D1-D16). Ticket board snapshot: [`docs/plan/BOARD.md`](docs/plan/BOARD.md). (The working copies live in a `plan/` folder next to this repo, outside git.)
 
 ## Stack
 
