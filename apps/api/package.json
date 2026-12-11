@@ -8,6 +8,11 @@
     "test": "vitest run --passWithNoTests"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8"
+    "@types/node": "^22.20.8",
+    "pdf-lib": "^1.17.1",
+    "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
   }
 }
