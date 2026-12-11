@@ -1,0 +1,55 @@
+# One command: copy .env.example to .env, set GROQ_API_KEY, then
+#   docker compose up --build
+# Open http://localhost:3000. `docker compose up db` alone gives a local Postgres for development.
+# Verified: built and run on macOS (Colima, linux/arm64). Not verified on linux/amd64.
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: lumen
+    ports:
+      - '5432:5432'
+    volumes:
+      # PostgreSQL 18 images keep data under a versioned subdirectory of /var/lib/postgresql.
+      - lumen-db:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d lumen']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      # Overrides the localhost URL in .env: inside compose the database host is `db`.
+      DATABASE_URL: postgres://postgres:postgres@db:5432/lumen
+      WEB_ORIGIN: http://localhost:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '4000:4000'
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_URL: http://api:4000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    restart: unless-stopped
+
+volumes:
+  lumen-db:

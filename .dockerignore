@@ -1,0 +1,17 @@
+.git
+.github
+**/node_modules
+**/.next
+**/.cache
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.example
+apps/api/eval/corpus
+apps/web/e2e
+apps/web/test-results
+docs
+*.md
+!README.md

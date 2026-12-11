@@ -1,0 +1,7 @@
+First paragraph of notes.
+
+  Second   paragraph	with odd   spacing.
+
+
+
+Third paragraph.

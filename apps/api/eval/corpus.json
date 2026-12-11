@@ -1,0 +1,51 @@
+{
+  "note": "Downloaded by eval/download.ts into eval/corpus/ (git-ignored). Sizes/hashes pin the exact files the cases were written against; if a publisher updates a file the download script fails loudly instead of silently changing the eval.",
+  "documents": [
+    {
+      "id": "csa",
+      "file": "csa.md",
+      "mime": "text/markdown",
+      "kind": "contract template",
+      "url": "https://raw.githubusercontent.com/CommonPaper/CSA/main/CSA.md",
+      "sha256": "cd8015f5f0a2030b424acd5f3efbaef12ffc0a6e269d57db6b8aad42bb1d5e28",
+      "license": "CC BY 4.0 (Common Paper Cloud Service Agreement)",
+      "transform": "strip-html-tags"
+    },
+    {
+      "id": "nist",
+      "file": "nist-csf.pdf",
+      "mime": "application/pdf",
+      "kind": "manual / framework (55 pages)",
+      "url": "https://nvlpubs.nist.gov/nistpubs/CSWP/NIST.CSWP.04162018.pdf",
+      "sha256": "0f3ca796610ab024cbc3484cbd6799e19b4d9159d3634972a2a76af83f15fb92",
+      "license": "US government work, public domain (NIST Cybersecurity Framework 1.1)"
+    },
+    {
+      "id": "p15",
+      "file": "irs-p15.pdf",
+      "mime": "application/pdf",
+      "kind": "financial / tax guide with tables (59 pages)",
+      "url": "https://www.irs.gov/pub/irs-pdf/p15.pdf",
+      "sha256": "b46c3622439d8521e3a0faca4cd5b5ece3451b526f65f06a5e38d5c9f804c88b",
+      "license": "US government work, public domain (IRS Publication 15)"
+    },
+    {
+      "id": "gg",
+      "file": "grundgesetz.pdf",
+      "mime": "application/pdf",
+      "kind": "non-English (German constitution, 51 pages)",
+      "url": "https://www.gesetze-im-internet.de/gg/GG.pdf",
+      "sha256": "bf6bda4ee99a3f3d260455cadb7941eaaee9dae4518e37f98de4887f18f1ebe2",
+      "license": "Official work (amtliches Werk), not protected by copyright (UrhG 5)"
+    },
+    {
+      "id": "fed",
+      "file": "fed-annual-report-2023.pdf",
+      "mime": "application/pdf",
+      "kind": "long financial report (222 pages, many tables)",
+      "url": "https://www.federalreserve.gov/publications/files/2023-annual-report.pdf",
+      "sha256": "aacf44d05ebbc21f5e78d029864dc69871f88364b61a2ae405ad4ca43143f666",
+      "license": "US government work, public domain (Federal Reserve Annual Report 2023)"
+    }
+  ]
+}
