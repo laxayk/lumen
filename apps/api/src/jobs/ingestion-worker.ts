@@ -5,6 +5,8 @@ import { parseDocx } from '../ingest/docx';
 import { parseMarkdown, parseTxt } from '../ingest/text';
 import { IngestError, type Chunk, type ParsedDocument } from '../ingest/types';
 import type { Repos } from '../repo';
+import { toDocumentColumns } from '../ingest/analyse';
+import type { Analyser } from './analysis';
 import type { IngestionProgress, IngestionQueue } from './ingestion-queue';
 
 export type Parser = (data: Uint8Array, mime: string) => Promise<ParsedDocument>;
@@ -21,6 +23,8 @@ export interface IngestionWorkerOptions {
   /** Chunks per embedder call (also the progress/cancellation granularity). Default 8. */
   batchSize?: number;
   parse?: Parser;
+  /** Injection scan + AI summary after the document is ready. Failures never affect `ready`. */
+  analyse?: Analyser;
 }
 
 const GENERIC_FAILURE = 'Processing failed unexpectedly. Please delete the document and upload it again.';
@@ -243,6 +247,30 @@ export class IngestionWorker implements IngestionQueue {
         );
       }
       throw new Cancelled();
+    }
+
+    // The document is ready and searchable now. Analysis is best effort and must never undo that.
+    await this.analyse(userId, documentId, chunks);
+  }
+
+  private async analyse(userId: string, documentId: string, chunks: Chunk[]): Promise<void> {
+    if (!this.o.analyse) return;
+    try {
+      this.setProgressFor(userId, documentId, 'Summarising');
+      const result = await this.o.analyse({
+        userId,
+        chunks: chunks.map((c) => ({ text: c.text, page: c.page, section: c.section }))
+      });
+      await this.o.repos.documents.update(userId, documentId, toDocumentColumns(result));
+    } catch (err) {
+      this.o.logger.warn({ err, documentId }, 'document analysis failed (document stays ready)');
+    }
+  }
+
+  private setProgressFor(userId: string, documentId: string, label: string): void {
+    const k = key(userId, documentId);
+    if (this.progressMap.has(k)) {
+      this.progressMap.set(k, { stage: 'saving', page: null, totalPages: null, label });
     }
   }
 }
