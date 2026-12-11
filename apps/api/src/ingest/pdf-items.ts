@@ -2,7 +2,7 @@
  * Low-level pdf.js access. Pages are streamed one at a time (and cleaned up after use) so a
  * 100+ page file never holds more than one page of pdf.js state at once.
  */
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { getDocument, Util } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { IngestError } from './types.js';
 
 /** One positioned run of text, in PDF user space (origin bottom-left, y grows upwards). */
@@ -19,6 +19,8 @@ export interface RawPage {
   items: PdfItem[];
   /** Page height in PDF units (for footer / continuation heuristics). */
   height: number;
+  /** Text items skipped because they were not horizontal in the page view (rotated text). */
+  rotatedDropped: number;
   /** True if the page paints at least one image (used to tell "scanned" from "blank"). */
   hasImages: boolean;
 }
@@ -82,15 +84,26 @@ export async function* readPdfPages(data: Uint8Array): AsyncGenerator<RawPage, v
         page = await doc.getPage(n);
         const content = await page.getTextContent();
         const items: PdfItem[] = [];
+        // Work in the page's VIEW space so /Rotate pages whose text reads horizontally are kept,
+        // while text that is vertical or diagonal in the view is skipped (it would come out as
+        // garbled "rows"). Coordinates are converted back to y-up.
+        const viewport = page.getViewport({ scale: 1 });
+        let rotatedDropped = 0;
         for (const it of content.items) {
           if (!('str' in it) || it.str.trim() === '') continue; // pdf.js emits blank items that span gaps
-          const t = it.transform as number[];
+          const c = Util.transform(viewport.transform, it.transform as number[]) as number[];
+          const a = c[0] ?? 0;
+          const b = c[1] ?? 0;
+          if (a <= 0 || Math.abs(b) > 0.2 * a) {
+            rotatedDropped++;
+            continue;
+          }
           items.push({
             str: it.str,
-            x: t[4] ?? 0,
-            y: t[5] ?? 0,
+            x: c[4] ?? 0,
+            y: viewport.height - (c[5] ?? 0),
             width: it.width,
-            height: it.height || Math.abs(t[3] ?? 0)
+            height: it.height || Math.abs(c[3] ?? 0)
           });
         }
         // Only pay for the operator list on pages that look text-free.
@@ -99,7 +112,7 @@ export async function* readPdfPages(data: Uint8Array): AsyncGenerator<RawPage, v
           const list = await page.getOperatorList();
           hasImages = list.fnArray.some((f: number) => ops.has(f));
         }
-        yield { page: n, items, height: page.view[3] ?? 842, hasImages };
+        yield { page: n, items, height: viewport.height, rotatedDropped, hasImages };
       } catch (err) {
         if (err instanceof IngestError) throw err;
         throw classify(err);

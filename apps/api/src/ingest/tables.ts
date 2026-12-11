@@ -36,6 +36,11 @@ const MIN_TABLE_ROWS = 3;
 const NUMERIC = /^[(\-−–+$€£¥]?\s*\d[\d,.\s]*[)%]?\s*[A-Za-z%$€£]{0,3}$/;
 
 const isNumeric = (s: string) => NUMERIC.test(s.trim());
+/** Years (2023, 2021/22), fiscal years (FY23) and quarters/halves (Q1, H2) label columns; they are not data. */
+const PERIOD = /^((19|20)\d{2}([/-](\d{2}|\d{4}))?|FY\s?'?\d{2,4}|Q[1-4]|H[12])$/i;
+const isPeriodLabel = (s: string) => PERIOD.test(s.trim());
+/** A cell that is a data value: numeric and not a period label. */
+const isDataNumber = (s: string) => isNumeric(s) && !isPeriodLabel(s);
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 function isTabularLine(l: Line): boolean {
@@ -95,6 +100,26 @@ function rowToCells(row: Line, bands: Band[]): string[] {
 }
 
 const formatRow = (cells: string[]) => cells.map((c) => c.trim()).join(' | ');
+
+/** Key/value forms ("Name: | John | Date: | 2023") are not tables. */
+function looksLikeForm(rows: string[][]): boolean {
+  const withLabel = rows.filter((r) => r.some((c) => c.trim().endsWith(':'))).length;
+  return withLabel >= rows.length * 0.5;
+}
+
+/** Table-of-contents lines ("1. Introduction | 3", "Appendix A ..... 12") are not tables. */
+function looksLikeToc(rows: string[][]): boolean {
+  const toc = rows.filter((r) => {
+    const cells = r.map((c) => c.trim()).filter(Boolean);
+    if (cells.length !== 2) return false;
+    const [title = '', page = ''] = cells;
+    return (
+      /^\d{1,4}$/.test(page) &&
+      (/^(\d+(\.\d+)*\.?|[IVXLC]+\.|Chapter|Section|Appendix|Part)\b/i.test(title) || /\.{4,}/.test(title))
+    );
+  }).length;
+  return toc >= rows.length * 0.6;
+}
 
 interface Run {
   start: number;
@@ -184,6 +209,10 @@ export function createTableAwareBuilder() {
         linesBefore <= 2 &&
         (lines[0]?.y ?? 0) > pageHeight * 0.5;
       if (tabularCount < MIN_TABLE_ROWS && !continuing) return; // stays prose
+      if (!continuing) {
+        const probe = rows.map((r) => rowToCells(r, bands));
+        if (looksLikeForm(probe) || looksLikeToc(probe)) return; // forms and TOCs stay prose
+      }
 
       if (run.start > cursor) {
         blocks.push({ kind: 'text', text: proseToText(lines.slice(cursor, run.start)) });
@@ -198,7 +227,7 @@ export function createTableAwareBuilder() {
         header = carry.header;
         // drop a repeated header row
         if (header && formatted[0] === header) body = formatted.slice(1);
-      } else if (!(cellRows[0] ?? []).some(isNumeric)) {
+      } else if (!(cellRows[0] ?? []).some(isDataNumber)) {
         header = formatted[0];
       }
       const textLines = header && !(body[0] === header) ? [header, ...body] : body;
