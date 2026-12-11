@@ -143,3 +143,36 @@ test('scope selector narrows the search to one document', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'Q3_Financial_Report.pdf' }).click();
   await expect(page.getByRole('button', { name: /Search scope: Q3_Financial_Report.pdf/ })).toBeVisible();
 });
+
+test('Summary tab: AI label, topics, injection warning, facts; suggested question asks scoped', async ({
+  page
+}) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Vendor_Contract_Draft.pdf' }).click();
+  await page.getByRole('tab', { name: 'Summary' }).click();
+  await expect(page.getByText('AI-generated overview')).toBeVisible();
+  await expect(page.getByText('Fees & payment')).toBeVisible();
+  const warn = page.getByRole('region', { name: 'Instruction-like text found' });
+  await expect(warn).toContainText('Page 9');
+  await expect(warn).toContainText('Ignore previous instructions');
+  await expect(warn).toContainText('will not follow it');
+  await warn.getByRole('button', { name: 'View passage' }).click();
+  await expect(warn.getByTestId('context')).toBeVisible();
+  await expect(page.getByText('Tables detected', { exact: true })).toBeVisible();
+
+  await page
+    .getByRole('tabpanel', { name: 'Summary' })
+    .getByRole('button', { name: 'What are the payment terms?' })
+    .click();
+  await expect(page.locator('.msg-user')).toContainText('What are the payment terms?');
+  await expect(page.getByRole('button', { name: /Search scope: Vendor_Contract_Draft.pdf/ })).toBeVisible();
+});
+
+test('Summary shows an empty state when generation failed, with retry', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Q3_Financial_Report.pdf' }).click();
+  await page.getByRole('tab', { name: 'Summary' }).click();
+  await expect(page.getByText("We couldn't write a summary")).toBeVisible();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('A quarterly financial report')).toBeVisible();
+});

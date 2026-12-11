@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import { chatApi } from '@/lib/chat-api';
 import { highlight } from '@/lib/highlight';
 import { togglePanel } from '@/lib/panel-store';
+import type { SummaryState } from '@/lib/use-summary';
 import { Icon } from '../Icon';
-import { SpotCard } from '../ui';
+import { Badge, SpotCard } from '../ui';
 
 export type PanelTab = 'sources' | 'summary';
 
@@ -238,18 +239,249 @@ function SourcesTab({
   );
 }
 
+function Facts({
+  facts
+}: {
+  facts: { pages: number; tablesDetected: number; version: number; uploadedAt: string };
+}) {
+  const rows: [string, string][] = [
+    ['Pages', String(facts.pages)],
+    ['Tables detected', String(facts.tablesDetected)],
+    ['Version', `v${facts.version}`],
+    [
+      'Uploaded',
+      new Date(facts.uploadedAt).toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      })
+    ]
+  ];
+  return (
+    <SpotCard className="summary">
+      <h4>Details</h4>
+      <div style={{ display: 'grid', gap: 6, fontSize: 12.5 }}>
+        {rows.map(([k, v]) => (
+          <div key={k} style={{ display: 'flex', justifyContent: 'space-between' }}>
+            <span style={{ color: 'var(--muted)' }}>{k}</span>
+            <span>{v}</span>
+          </div>
+        ))}
+      </div>
+    </SpotCard>
+  );
+}
+
+function InjectionCard({
+  documentId,
+  finding
+}: {
+  documentId: string;
+  finding: { page: number; snippet: string; chunkId: string | null };
+}) {
+  const ctx = useChunkContext(finding.chunkId ? documentId : null, finding.chunkId);
+  return (
+    <SpotCard
+      className="injection"
+      style={{
+        padding: '13px 14px',
+        borderColor: 'rgba(255,207,107,.4)',
+        background: 'rgba(255,207,107,.06)'
+      }}
+      role="region"
+      aria-label="Instruction-like text found"
+    >
+      <div
+        style={{
+          display: 'flex',
+          gap: 8,
+          alignItems: 'center',
+          color: 'var(--warn)',
+          fontWeight: 600,
+          fontSize: 13,
+          marginBottom: 6
+        }}
+      >
+        <Icon name="alert" />
+        Instruction-like text found
+      </div>
+      <div style={{ fontSize: 12.5, color: 'var(--text2)' }}>
+        Page {finding.page} contains text that reads like an instruction to an AI:{' '}
+        <span style={{ color: 'var(--text)' }}>&ldquo;{finding.snippet}&rdquo;</span> Lumen treats it as
+        ordinary text and will not follow it.
+      </div>
+      {ctx.open && ctx.state.phase === 'done' && (
+        <div style={{ marginTop: 8 }}>
+          <ContextBlock chunks={ctx.state.chunks} />
+        </div>
+      )}
+      {ctx.open && ctx.state.phase === 'loading' && (
+        <div className="ctx" style={{ marginTop: 8 }}>
+          Loading…
+        </div>
+      )}
+      {finding.chunkId && (
+        <div style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            className="btn sm"
+            aria-expanded={ctx.open}
+            onClick={() => ctx.setOpen(!ctx.open)}
+          >
+            {ctx.open ? 'Hide passage' : 'View passage'}
+          </button>
+        </div>
+      )}
+    </SpotCard>
+  );
+}
+
+function SummaryTab({
+  docId,
+  state,
+  retrying,
+  onRetry,
+  onAsk
+}: {
+  docId: string | null;
+  state: SummaryState;
+  retrying: boolean;
+  onRetry: () => void;
+  onAsk: (q: string, docId: string) => void;
+}) {
+  if (!docId || state.phase === 'idle') {
+    return (
+      <SpotCard className="summary" style={{ marginTop: 6 }}>
+        <h4>Summary</h4>
+        <p>
+          Select a document in your library to see its AI-generated summary, main topics and suggested
+          questions.
+        </p>
+      </SpotCard>
+    );
+  }
+  if (state.phase === 'loading') {
+    return (
+      <SpotCard className="summary" style={{ marginTop: 6 }} aria-busy="true">
+        <h4>Summary</h4>
+        <p>Loading summary…</p>
+      </SpotCard>
+    );
+  }
+  if (state.phase === 'error') {
+    return (
+      <SpotCard className="summary" style={{ marginTop: 6 }} role="alert">
+        <h4>Summary</h4>
+        <p>Couldn&apos;t load the summary.</p>
+        <button
+          type="button"
+          className="btn sm"
+          style={{ marginTop: 8 }}
+          onClick={onRetry}
+          disabled={retrying}
+        >
+          <Icon name="refresh" /> Try again
+        </button>
+      </SpotCard>
+    );
+  }
+  const s = state.summary;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="sumhead">
+        <b style={{ fontSize: 14 }} className="truncate">
+          {s.documentName}
+        </b>
+        <Badge tone="v" icon="spark">
+          AI-generated overview
+        </Badge>
+      </div>
+
+      {s.status === 'ready' && s.overview ? (
+        <SpotCard className="summary">
+          <h4>Overview</h4>
+          <p>{s.overview}</p>
+          <div style={{ marginTop: 10, fontSize: 11.5, color: 'var(--faint)' }}>
+            Summaries can be wrong. Answers never rely on this text; they come from cited passages only.
+          </div>
+        </SpotCard>
+      ) : (
+        <SpotCard className="summary" role="status">
+          <h4>Overview</h4>
+          <p>
+            {s.status === 'pending'
+              ? 'The summary is still being written.'
+              : "We couldn't write a summary for this document. You can still ask questions about it."}
+          </p>
+          <button
+            type="button"
+            className="btn sm"
+            style={{ marginTop: 8 }}
+            onClick={onRetry}
+            disabled={retrying}
+          >
+            <Icon name="refresh" /> {retrying ? 'Retrying…' : 'Try again'}
+          </button>
+        </SpotCard>
+      )}
+
+      {s.topics.length > 0 && (
+        <SpotCard className="summary">
+          <h4>Main topics</h4>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {s.topics.map((t) => (
+              <span key={t} className="badge">
+                {t}
+              </span>
+            ))}
+          </div>
+        </SpotCard>
+      )}
+
+      {s.suggestedQuestions.length > 0 && (
+        <SpotCard className="summary">
+          <h4>Suggested questions</h4>
+          <div className="sugg" style={{ marginTop: 0 }}>
+            {s.suggestedQuestions.map((q) => (
+              <button key={q} type="button" onClick={() => onAsk(q, s.documentId)}>
+                {q}
+              </button>
+            ))}
+          </div>
+        </SpotCard>
+      )}
+
+      {s.injectionFindings.map((f, i) => (
+        <InjectionCard key={i} documentId={s.documentId} finding={f} />
+      ))}
+
+      <Facts facts={s.facts} />
+    </div>
+  );
+}
+
 export function SourcesPanel({
   tab,
   onTab,
   message,
   litN,
-  onLight
+  onLight,
+  summaryDocId,
+  summary,
+  retrying,
+  onRetrySummary,
+  onAsk
 }: {
   tab: PanelTab;
   onTab: (t: PanelTab) => void;
   message: Message | null;
   litN: number | null;
   onLight: (n: number) => void;
+  summaryDocId: string | null;
+  summary: SummaryState;
+  retrying: boolean;
+  onRetrySummary: () => void;
+  onAsk: (q: string, docId: string) => void;
 }) {
   return (
     <aside className="pane sources" id="sources-panel" aria-label="Sources and summary">
@@ -273,10 +505,13 @@ export function SourcesPanel({
         {tab === 'sources' ? (
           <SourcesTab message={message} litN={litN} onLight={onLight} />
         ) : (
-          <SpotCard className="summary" style={{ marginTop: 6 }}>
-            <h4>Summary</h4>
-            <p>Document summaries arrive in the next update.</p>
-          </SpotCard>
+          <SummaryTab
+            docId={summaryDocId}
+            state={summary}
+            retrying={retrying}
+            onRetry={onRetrySummary}
+            onAsk={onAsk}
+          />
         )}
       </div>
 

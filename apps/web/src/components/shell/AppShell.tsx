@@ -5,6 +5,7 @@ import type { User } from '@/lib/api';
 import { MOCK_DOCS } from '@/lib/mock/workspace';
 import { getPanel, setPanel } from '@/lib/panel-store';
 import { useChat } from '@/lib/use-chat';
+import { useSummary } from '@/lib/use-summary';
 import type { Lit } from '../chat/Thread';
 import { Center } from './Center';
 import { Sidebar } from './Sidebar';
@@ -42,6 +43,7 @@ export function AppShell({ user }: { user: User }) {
   const [tab, setTab] = useState<PanelTab>('sources');
   const [lit, setLit] = useState<Lit>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const summary = useSummary(activeDocId);
 
   // a new answer (or another conversation) resets what the panel is focused on
   const lastId = chat.messages[chat.messages.length - 1]?.id ?? null;
@@ -108,6 +110,11 @@ export function AppShell({ user }: { user: User }) {
     chat.setScope(s);
     setActiveDocId(s && s.length === 1 ? (s[0] ?? null) : null);
   };
+  const askScoped = (q: string, docId: string) => {
+    setActiveDocId(docId);
+    openSources();
+    void chat.send(q, [docId]);
+  };
   const searchOnly = (documentName: string) => {
     const doc = docs.find((d) => d.name === documentName);
     if (!doc) return;
@@ -118,7 +125,12 @@ export function AppShell({ user }: { user: User }) {
   };
 
   const conversation = chat.conversations.find((c) => c.id === chat.activeId) ?? null;
-  const suggestions: string[] = [];
+  const suggestions =
+    chat.scope?.length === 1 &&
+    summary.state.phase === 'done' &&
+    summary.state.summary.documentId === chat.scope[0]
+      ? summary.state.summary.suggestedQuestions
+      : [];
 
   return (
     <div className="app" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
@@ -164,6 +176,11 @@ export function AppShell({ user }: { user: User }) {
         message={panelMessage}
         litN={lit?.n ?? null}
         onLight={(n) => panelMessage && setLit({ messageId: panelMessage.id, n })}
+        summaryDocId={activeDocId}
+        summary={summary.state}
+        retrying={summary.retrying}
+        onRetrySummary={() => void summary.retry()}
+        onAsk={askScoped}
       />
     </div>
   );
