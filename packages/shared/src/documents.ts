@@ -42,3 +42,24 @@ export type UploadResponse = z.infer<typeof uploadResponseSchema>;
 /** Response of GET /documents. */
 export const documentListSchema = z.object({ documents: z.array(documentSchema) });
 export type DocumentList = z.infer<typeof documentListSchema>;
+
+/** One passage of a document, as returned for citations. */
+export const chunkSchema = z.object({
+  id: z.string(),
+  documentId: z.string(),
+  position: z.number().int(),
+  page: z.number().int().nullable(),
+  section: z.string().nullable(),
+  kind: z.enum(['text', 'table']),
+  text: z.string()
+});
+export type ChunkDto = z.infer<typeof chunkSchema>;
+
+/** Response of GET /documents/:id/chunks/:chunkId/context: neighbours in order, the cited one flagged. */
+export const chunkContextSchema = z.object({
+  documentId: z.string(),
+  documentName: z.string(),
+  version: z.number().int(),
+  chunks: z.array(chunkSchema.extend({ cited: z.boolean() }))
+});
+export type ChunkContext = z.infer<typeof chunkContextSchema>;

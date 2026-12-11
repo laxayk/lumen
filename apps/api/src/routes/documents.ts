@@ -5,6 +5,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import {
   DOCUMENT_MAX_BYTES,
+  type ChunkContext,
   type DocumentDto,
   type DocumentProgress,
   type DocumentList,
@@ -85,6 +86,34 @@ export function documentsRouter(deps: ResolvedDeps): Router {
   });
 
   router.use('/documents', requireAuth(repos));
+
+  async function findChunkContext(
+    userId: string,
+    rawDocId: string,
+    rawChunkId: string
+  ): Promise<ChunkContext> {
+    const docId = idParam.safeParse(rawDocId);
+    const chunkId = idParam.safeParse(rawChunkId);
+    if (!docId.success || !chunkId.success) throw notFound('Passage not found');
+    const doc = await repos.documents.get(userId, docId.data);
+    const rows = doc ? await repos.chunks.getWithNeighbours(userId, docId.data, chunkId.data) : undefined;
+    if (!doc || !rows) throw notFound('Passage not found');
+    return {
+      documentId: doc.id,
+      documentName: doc.name,
+      version: doc.version,
+      chunks: rows.map((c) => ({
+        id: c.id,
+        documentId: c.documentId,
+        position: c.position,
+        page: c.page,
+        section: c.section,
+        kind: c.kind,
+        text: c.content,
+        cited: c.id === chunkId.data
+      }))
+    };
+  }
 
   /** Validate the uploaded file: name, magic bytes, per-user duplicate content. */
   async function checkUpload(userId: string, file: Express.Multer.File | undefined) {
@@ -233,6 +262,21 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const doc = await repos.documents.get(user.id, id);
     if (!doc) throw notFound('Document not found');
     res.json(toDocumentDto(doc, ingestion.progress?.(user.id, doc.id)));
+  });
+
+  /** Source passage of a citation (user-scoped; foreign or removed chunks are 404). */
+  router.get('/documents/:id/chunks/:chunkId', async (req, res) => {
+    const found = await findChunkContext(currentUser(req).id, req.params.id, req.params.chunkId);
+    const cited = found.chunks.find((c) => c.cited);
+    if (!cited) throw notFound('Passage not found');
+    const { cited: _cited, ...chunk } = cited;
+    res.json(chunk);
+  });
+
+  /** "View in context": the cited chunk with its previous and next chunk, in document order. */
+  router.get('/documents/:id/chunks/:chunkId/context', async (req, res) => {
+    const body = await findChunkContext(currentUser(req).id, req.params.id, req.params.chunkId);
+    res.json(body);
   });
 
   /**

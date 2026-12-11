@@ -89,6 +89,33 @@ export function chunksRepo(db: Db) {
         .limit(1);
       return row;
     },
+    /**
+     * The chunk plus its previous and next chunk in the same document, in order.
+     * Undefined when the chunk is not the user's or does not belong to that document.
+     */
+    async getWithNeighbours(
+      userId: string,
+      documentId: string,
+      chunkId: string
+    ): Promise<ChunkRow[] | undefined> {
+      const [target] = await db
+        .select(cols)
+        .from(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId), eq(chunks.id, chunkId)))
+        .limit(1);
+      if (!target) return undefined;
+      return db
+        .select(cols)
+        .from(chunks)
+        .where(
+          and(
+            eq(chunks.userId, userId),
+            eq(chunks.documentId, documentId),
+            sql`${chunks.position} between ${target.position - 1} and ${target.position + 1}`
+          )
+        )
+        .orderBy(asc(chunks.position));
+    },
     async listByDocument(userId: string, documentId: string): Promise<ChunkRow[]> {
       return db
         .select(cols)
