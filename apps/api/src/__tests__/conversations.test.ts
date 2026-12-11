@@ -77,7 +77,9 @@ const llm = {
       };
     else {
       const text = first![2]!;
-      const quote = text.split('\n')[0]!.slice(0, 60);
+      // cut at a word boundary: a number chopped in half would (correctly) fail figure verification
+      const line = text.split('\n')[0]!;
+      const quote = line.length > 60 ? line.slice(0, 60).replace(/\s*\S*$/, '') : line;
       out = {
         answerable: true,
         answer: `The relevant passage says: ${quote}.`,

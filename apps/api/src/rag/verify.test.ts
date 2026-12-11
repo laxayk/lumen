@@ -118,4 +118,54 @@ describe('verifyAnswer', () => {
       expect(normalizeForMatch('A  B\n')).toBe('a b');
     });
   });
+
+  describe('verification strength (QA wave 3)', () => {
+    const policy = chunk({
+      text: 'Refunds are accepted within thirty days of purchase. The fee is $5,000 per year, 12.5% tax included.'
+    });
+    const ask = (answer: string, quote: string, c: RetrievedChunk = policy, aggregation = false) =>
+      verifyAnswer({
+        output: ans([{ chunkId: 'c1', quote }], { answer }),
+        retrieved: [c],
+        userId: 'u1',
+        aggregation
+      });
+
+    it('rejects quotes under 15 characters and under 3 words', () => {
+      expect(ask('Refunds exist.', 'the').kind).toBe('refusal');
+      expect(ask('Refunds exist.', 'Refunds are').kind).toBe('refusal');
+      expect(ask('Refunds exist.', 'accepted within thirty days').kind).toBe('answer');
+      expect(ask('Refunds exist.', 'is due in 30').kind).toBe('refusal'); // not in chunk anyway
+    });
+
+    it('a whole table row is allowed even when short', () => {
+      const table = chunk({ kind: 'table', text: 'Item | Qty\nPro | 25\nBasic | 5 seats here' });
+      expect(ask('Pro has 25.', 'Pro | 25', table).kind).toBe('answer');
+      expect(ask('Pro has 25.', 'Pro', table).kind).toBe('refusal'); // part of a row only
+    });
+
+    it('rejects a sliver of a tiny chunk', () => {
+      const tiny = chunk({ text: 'FAQ and support hours' });
+      expect(ask('x', 'FAQ and', tiny).kind).toBe('refusal');
+      expect(ask('x', 'FAQ and support hours', tiny).kind).toBe('answer');
+    });
+
+    it('every figure in the answer must appear in a cited chunk', () => {
+      const q = 'accepted within thirty days of purchase';
+      expect(ask('Refunds within thirty days; the fee is $5,000.', q).kind).toBe('answer');
+      expect(ask('The fee is $5000 and the tax 12.5% [1].', q).kind).toBe('answer'); // separators and [n] ignored
+      const r = ask('The refund window is 90 days.', q);
+      expect(r).toMatchObject({ kind: 'refusal', reason: 'unsupported_figures', message: REFUSAL_MESSAGE });
+      expect(ask('The fee is $6,000.', q).kind).toBe('refusal');
+    });
+
+    it('aggregation tolerates exactly one computed figure when the rows are cited', () => {
+      const t = chunk({ kind: 'table', text: 'Item | Amount\nWidget | 10.00\nGadget | 20.00' });
+      const q = 'Gadget | 20.00';
+      expect(ask('Widget 10.00 plus Gadget 20.00 is 30.00.', q, t, true).kind).toBe('answer');
+      expect(ask('Widget 10.00 plus Gadget 20.00 is 30.00.', q, t, false).kind).toBe('refusal');
+      expect(ask('Total is 30.00.', q, t, true).kind).toBe('refusal'); // fewer than two supported figures
+      expect(ask('Widget 10.00 and Gadget 20.00 give 30.00 or 31.00.', q, t, true).kind).toBe('refusal');
+    });
+  });
 });

@@ -226,13 +226,21 @@ export async function runPipeline(
     }
 
     const generated = await generateAnswer(llm, question, retrieved);
-    const verdict = verifyAnswer({ output: generated.output, retrieved, userId });
+    const verdict = verifyAnswer({
+      output: generated.output,
+      retrieved,
+      userId,
+      aggregation: generated.aggregationQuestion
+    });
     if (verdict.kind === 'refusal') {
       return {
         kind: 'refused',
         content: REFUSAL_MESSAGE,
         refusal: {
-          reason: verdict.reason === 'no_valid_citation' ? 'unverified_citations' : 'model_declined',
+          reason:
+            verdict.reason === 'no_valid_citation' || verdict.reason === 'unsupported_figures'
+              ? 'unverified_citations'
+              : 'model_declined',
           threshold: gateCfg.minCosine,
           closest: closestOf(retrieved, gateCfg.closestCount)
         },

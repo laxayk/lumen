@@ -39,7 +39,7 @@ describe('QA wave 3: verification strength', () => {
 
   // DEFECT: any 2+ letter substring is "verified" (e.g. "the"), so an answer with a throwaway
   // quote shows a "Quotes verified" badge although the quote supports nothing.
-  it.fails('rejects a trivially short quote that cannot support an answer', () => {
+  it('rejects a trivially short quote that cannot support an answer', () => {
     const r = verifyAnswer({
       output: {
         answerable: true,
@@ -54,7 +54,7 @@ describe('QA wave 3: verification strength', () => {
 
   // DEFECT: the answer text is never compared with the quote: a number that is in no cited
   // passage passes verification.
-  it.fails('rejects an answer whose figures appear in none of the cited quotes', () => {
+  it('rejects an answer whose figures appear in none of the cited quotes', () => {
     const r = verifyAnswer({
       output: {
         answerable: true,
