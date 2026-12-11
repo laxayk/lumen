@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { chunkDocument } from './chunker.js';
+import { chunkDocument, chunkDocumentAsync } from './chunker.js';
 import { parsePdf } from './pdf.js';
 import { estimateTokens } from './tokens.js';
 import { getTokenizer, loadTokenCounter } from '../embed/index.js';
-import type { Block, ParsedDocument } from './types.js';
+import type { IngestError, Block, ParsedDocument } from './types.js';
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), '../../test-fixtures/pdf');
 
@@ -176,4 +176,40 @@ describe('chunkDocument', () => {
     });
     for (const c of chunks) expect(c.tokenCount).toBeLessThanOrEqual(506);
   });
+
+  it('async variant returns the same chunks and yields to the event loop', async () => {
+    const doc = docOf([{ kind: 'text', text: prose(900) }]);
+    const a = await chunkDocumentAsync(doc);
+    expect(a).toEqual(chunkDocument(doc));
+    expect(a.length).toBeGreaterThan(25); // at least one yield happened
+  });
+
+  it('rejects documents above the total character cap with a readable error', () => {
+    const big = { kind: 'text' as const, text: 'a '.repeat(1_600_000) };
+    expect(() => chunkDocument(docOf([big, big]))).toThrowError(/too much text/);
+    try {
+      chunkDocument(docOf([big, big]));
+    } catch (e) {
+      expect((e as IngestError).code).toBe('unsupported');
+    }
+  });
+
+  it('CJK without sentence punctuation and unbroken text stay within the limit and are fast (real tokenizer)', async (ctx) => {
+    let count: (t: string) => number;
+    try {
+      count = await loadTokenCounter();
+    } catch {
+      return ctx.skip();
+    }
+    for (const text of [
+      '会社の年次報告書と財務結果はここにあります契約期間は三十日です'.repeat(8000),
+      'x'.repeat(100_000)
+    ]) {
+      const t0 = Date.now();
+      const chunks = chunkDocument(docOf([{ kind: 'text', text }]), { countTokens: count });
+      expect(Date.now() - t0).toBeLessThan(10_000); // was 23-72 s before the fix
+      for (const c of chunks) expect(c.tokenCount).toBeLessThanOrEqual(480);
+      expect(chunks.map((c) => c.text).join('').length).toBeGreaterThan(text.length * 0.99);
+    }
+  }, 120_000);
 });

@@ -102,12 +102,12 @@ describe('QA wave 3: chunker cost on unbroken text', () => {
 
   // DEFECT: text without spaces (CJK, base64, minified) is counted again and again (about 250x and
   // 950x its size). With the real tokenizer a 400 KB CJK file blocked the event loop for 72 s.
-  it.fails('CJK text is not re-counted quadratically', () => {
+  it('CJK text is not re-counted quadratically', () => {
     expect(
       work('会社の年次報告書と財務結果はここにあります。契約期間は三十日です。'.repeat(1000))
     ).toBeLessThan(30);
   });
-  it.fails('text with no whitespace is not re-counted quadratically', () => {
+  it('text with no whitespace is not re-counted quadratically', () => {
     expect(work('x'.repeat(30_000))).toBeLessThan(30);
   });
 });

@@ -78,4 +78,18 @@ describe('markdown', () => {
     expect(blocks[3]!.text).toContain('# not a heading');
     expect(blocks[3]!.section).toBe('Usage');
   });
+
+  it('rejects a zip bomb quickly without inflating it fully', async () => {
+    const JSZip = (await import('jszip')).default;
+    const zip = new JSZip();
+    zip.file('[Content_Types].xml', '<Types/>');
+    zip.file('word/document.xml', Buffer.alloc(120 * 1024 * 1024, 0x61)); // 120 MB of "a", ~120 KB zipped
+    const bomb = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    expect(bomb.length).toBeLessThan(1024 * 1024);
+    const t0 = Date.now();
+    const e = (await parseDocx(bomb).catch((x: unknown) => x)) as IngestError;
+    expect(e).toBeInstanceOf(IngestError);
+    expect(e.message).toMatch(/unreasonable size/);
+    expect(Date.now() - t0).toBeLessThan(10_000);
+  }, 60_000);
 });

@@ -12,7 +12,7 @@
  * - Every chunk's `tokenCount` comes from the injected counter (default: estimateTokens).
  */
 import { estimateTokens, MAX_CONTENT_TOKENS, type TokenCounter } from './tokens.js';
-import type { Block, Chunk, ParsedDocument } from './types.js';
+import { IngestError, type Block, type Chunk, type ParsedDocument } from './types.js';
 
 export interface ChunkOptions {
   targetTokens?: number;
@@ -35,7 +35,37 @@ interface Unit {
   tokens: number;
 }
 
+/** Documents with more text than this are rejected (a 10 MB file of plain text is ~10M chars). */
+export const MAX_DOCUMENT_CHARS = 3_000_000;
+/** The async variant yields to the event loop after this many chunks. */
+const YIELD_EVERY_CHUNKS = 25;
+
 export function chunkDocument(doc: ParsedDocument, options: ChunkOptions = {}): Chunk[] {
+  return Array.from(chunkIter(doc, options));
+}
+
+/**
+ * Same result as `chunkDocument`, but yields to the event loop every few chunks so a large
+ * document cannot block other requests. The ingestion worker should use this one.
+ */
+export async function chunkDocumentAsync(doc: ParsedDocument, options: ChunkOptions = {}): Promise<Chunk[]> {
+  const out: Chunk[] = [];
+  for (const c of chunkIter(doc, options)) {
+    out.push(c);
+    if (out.length % YIELD_EVERY_CHUNKS === 0) await new Promise<void>((r) => setImmediate(r));
+  }
+  return out;
+}
+
+function* chunkIter(doc: ParsedDocument, options: ChunkOptions): Generator<Chunk, void, void> {
+  let totalChars = 0;
+  for (const p of doc.pages) for (const b of p.blocks) totalChars += b.text.length;
+  if (totalChars > MAX_DOCUMENT_CHARS) {
+    throw new IngestError(
+      'unsupported',
+      `This document has too much text to index (over ${MAX_DOCUMENT_CHARS / 1_000_000} million characters). Split it into smaller files.`
+    );
+  }
   // Never above what the embedder can take once prefix + special tokens are added.
   const max = Math.min(options.maxTokens ?? 480, MAX_CONTENT_TOKENS);
   const target = Math.min(options.targetTokens ?? 400, max);
@@ -47,7 +77,6 @@ export function chunkDocument(doc: ParsedDocument, options: ChunkOptions = {}): 
   };
   if (o.target < 1 || o.max < 1) throw new Error('chunk sizes must be positive');
 
-  const chunks: Chunk[] = [];
   for (const page of doc.pages) {
     // Merge consecutive text blocks of the same section so short paragraphs share a chunk.
     const runs: Block[] = [];
@@ -60,56 +89,61 @@ export function chunkDocument(doc: ParsedDocument, options: ChunkOptions = {}): 
     for (const b of runs) {
       const texts = b.kind === 'table' ? chunkTable(b, o) : chunkText(b.text, o);
       for (const text of texts) {
-        chunks.push({
+        yield {
           text,
           page: page.page,
           ...(b.section !== undefined ? { section: b.section } : {}),
           kind: b.kind,
           tokenCount: o.count(text)
-        });
+        };
       }
     }
   }
-  return chunks;
 }
 
 // ---------- prose ----------
 
 function splitSentences(text: string): string[] {
-  return text.split(/(?<=[.!?。！？])\s+/u).filter((s) => s.trim() !== '');
+  // CJK sentence enders are followed by no whitespace, Latin ones by whitespace.
+  return text.split(/(?<=[。！？])|(?<=[.!?])\s+/u).filter((s) => s.trim() !== '');
 }
 
-/** Split by words, then characters, so that every piece is <= max tokens. */
+/**
+ * Splits text that has no usable sentence breaks (CJK without punctuation, base64, minified
+ * code) into pieces of at most `max` tokens. Works in bounded windows and counts each window
+ * once or twice (the window size is learned from the previous window), so cost is linear in the
+ * text length: re-counting a growing string per word or character is quadratic and used to block
+ * the event loop for tens of seconds on a few hundred KB. Cuts prefer a whitespace boundary.
+ */
 function splitHard(text: string, o: Resolved): string[] {
   const out: string[] = [];
-  let cur = '';
-  const push = () => {
-    if (cur) out.push(cur);
-    cur = '';
-  };
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const cand = cur ? `${cur} ${word}` : word;
-    if (o.count(cand) <= o.max) {
-      cur = cand;
-      continue;
+  const sample = text.slice(0, 2000);
+  let charsPerToken = Math.max(0.5, sample.length / Math.max(1, o.count(sample)));
+  let pos = 0;
+  while (pos < text.length) {
+    let len = Math.max(1, Math.min(text.length - pos, Math.floor(charsPerToken * o.max * 0.9)));
+    let n = Infinity;
+    for (let tries = 0; tries < 12; tries++) {
+      n = o.count(text.slice(pos, pos + len));
+      if (n <= o.max || len <= 1) break;
+      len = Math.max(1, Math.floor((len * o.max) / n) - 1);
     }
-    push();
-    if (o.count(word) <= o.max) {
-      cur = word;
-      continue;
-    }
-    // a single "word" over the limit (e.g. base64): cut by characters
-    let piece = '';
-    for (const ch of word) {
-      if (o.count(piece + ch) > o.max) {
-        out.push(piece);
-        piece = '';
+    // never cut a surrogate pair in half
+    const cut = text.charCodeAt(pos + len);
+    if (len > 1 && cut >= 0xdc00 && cut <= 0xdfff) len--;
+    let piece = text.slice(pos, pos + len);
+    if (pos + len < text.length) {
+      const ws = piece.search(/\s\S*$/);
+      if (ws > len * 0.6) {
+        piece = piece.slice(0, ws);
+        len = ws;
       }
-      piece += ch;
     }
-    cur = piece;
+    if (piece.trim() !== '') out.push(piece.trim());
+    charsPerToken = Math.max(0.5, len / Math.max(1, Number.isFinite(n) ? n : o.max));
+    pos += len;
+    while (pos < text.length && /\s/.test(text.charAt(pos))) pos++;
   }
-  push();
   return out;
 }
 
@@ -117,9 +151,12 @@ function toUnits(text: string, o: Resolved): Unit[] {
   const units: Unit[] = [];
   for (const para of text.split('\n')) {
     if (para.trim() === '') continue;
-    const sentences = o.count(para) <= o.target ? [para] : splitSentences(para);
+    // a token is rarely longer than ~20 characters: skip counting obviously huge paragraphs
+    const small = para.length <= o.target * 20 && o.count(para) <= o.target;
+    const sentences = small ? [para] : splitSentences(para);
     sentences.forEach((s, i) => {
-      const pieces = o.count(s) <= o.max ? [s] : splitHard(s, o);
+      // (also avoids handing the tokenizer a huge string: it overflows the stack past ~100 KB)
+      const pieces = s.length <= o.max * 20 && o.count(s) <= o.max ? [s] : splitHard(s, o);
       pieces.forEach((p, k) => {
         units.push({ text: p, sep: i === 0 && k === 0 ? '\n' : ' ', tokens: o.count(p) });
       });
