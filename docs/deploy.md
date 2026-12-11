@@ -4,7 +4,7 @@ Web on Vercel, API on Railway, database on Neon. Secrets live only in the host d
 
 ## API on Railway
 
-1. New project from the GitHub repo. Root directory: the **repository root** (the API is an npm workspace and imports `packages/shared`). `railway.json` in the repo root sets the build (`npm ci`), the start command (`npm run start:api`), the health check (`/health`) and restart-on-failure. If you configure it by hand: start command `npm run start:api`, health check path `/health`.
+1. New project from the GitHub repo. Root directory: the **repository root** (the API is an npm workspace and imports `packages/shared`). There is deliberately **no `railway.json`** (a root one applied to every service and made the web service run the API's migrations). Set the builder per service in Railway: api uses the Dockerfile `apps/api/Dockerfile`, web uses `apps/web/Dockerfile`. If you configure it by hand: start command `npm run start:api`, health check path `/health`.
 2. Environment variables (Railway service settings):
 
 | Variable                                                                                                | Value                                                                                                                                                        |

@@ -21,6 +21,7 @@ export function normalizeForMatch(s: string): string {
     .replace(/[“”„″]/g, '"')
     .replace(/[‐-―−]/g, '-')
     .replace(/\|/g, ' ') // table cell separators: "A | B" matches "A B"
+    .replace(/[*`]/g, '') // markdown emphasis / code markers: "**No streaming.** Lumen" matches "No streaming. Lumen"
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
@@ -28,6 +29,38 @@ export function normalizeForMatch(s: string): string {
 
 /** Strip leading/trailing ellipsis markers the model likes to add. */
 const stripEllipsis = (q: string) => q.replace(/^\s*(\.{3}|…)\s*/, '').replace(/\s*(\.{3}|…)\s*$/, '');
+
+const INNER_ELLIPSIS = /\s*(?:\.{3}|…)\s*/;
+
+/**
+ * Returns the verbatim quote to store, or undefined if the citation does not hold up.
+ * A plain quote must appear in the chunk. Models often join two distant fragments with "..."
+ * ("No streaming (D1). Lumen returns each answer ... to guarantee nothing unverified is shown"):
+ * such a quote is accepted only if EVERY fragment appears verbatim in the chunk, in order, and the
+ * longest fragment is substantial on its own. That fragment (verbatim text) is what is kept, so
+ * the highlight in the source panel still matches the document.
+ */
+function resolveQuote(raw: string, chunk: RetrievedChunk, chunkNorm: string): string | undefined {
+  const whole = normalizeForMatch(stripEllipsis(raw));
+  if (whole.replace(/[^\p{L}\p{N}]/gu, '').length < 2) return undefined; // empty / trivial quote
+  if (chunkNorm.includes(whole)) {
+    return quoteIsSubstantial(whole, chunk, chunkNorm) ? stripEllipsis(raw) : undefined;
+  }
+  const parts = stripEllipsis(raw)
+    .split(INNER_ELLIPSIS)
+    .filter((p) => normalizeForMatch(p).replace(/[^\p{L}\p{N}]/gu, '').length >= 2);
+  if (parts.length < 2) return undefined;
+  let from = 0;
+  let best = '';
+  for (const part of parts) {
+    const n = normalizeForMatch(part);
+    const at = chunkNorm.indexOf(n, from);
+    if (at < 0) return undefined; // a fragment is not in the chunk, or is out of order
+    from = at + n.length;
+    if (n.length > normalizeForMatch(best).length) best = part;
+  }
+  return quoteIsSubstantial(normalizeForMatch(best), chunk, chunkNorm) ? best : undefined;
+}
 
 export type VerifyResult =
   | {
@@ -140,21 +173,20 @@ export function verifyAnswer({ output, retrieved, userId, aggregation = false }:
   for (const cite of output.citations) {
     const chunk = byId.get(String(cite.chunkId));
     if (!chunk || chunk.userId !== userId) continue; // unknown or foreign chunk
-    const quote = normalizeForMatch(stripEllipsis(String(cite.quote ?? '')));
-    if (quote.replace(/[^\p{L}\p{N}]/gu, '').length < 2) continue; // empty / trivial quote
     let text = normCache.get(chunk.id);
     if (text === undefined) {
       text = normalizeForMatch(chunk.text);
       normCache.set(chunk.id, text);
     }
-    if (!text.includes(quote)) continue; // fabricated or paraphrased
-    if (!quoteIsSubstantial(quote, chunk, text)) continue; // "the", a bare word, a sliver of a tiny chunk
+    const verifiedQuote = resolveQuote(String(cite.quote ?? ''), chunk, text);
+    if (verifiedQuote === undefined) continue; // fabricated, paraphrased, trivial or a sliver
+    const quote = normalizeForMatch(verifiedQuote);
     const key = `${chunk.id}\u0000${quote}`;
     if (seen.has(key)) continue;
     seen.add(key);
     citations.push({
       chunkId: chunk.id,
-      quote: String(cite.quote).trim(),
+      quote: verifiedQuote.trim(),
       documentId: chunk.documentId,
       documentName: chunk.documentName,
       version: chunk.version,
