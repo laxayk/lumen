@@ -1,0 +1,55 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function signup(page: Page, path = '/signup') {
+  await page.goto(path);
+  await page.getByLabel('Email').fill(`shell${Date.now()}${Math.floor(Math.random() * 1000)}@example.com`);
+  await page.getByLabel('Password').fill('correct horse battery');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/app/);
+}
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+test('panel collapses and expands via topbar icon, rail icon and the ] key; state persists', async ({
+  page
+}) => {
+  await signup(page);
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-panel', 'open');
+
+  await page.getByRole('button', { name: 'Show or hide sources panel' }).click();
+  await expect(html).toHaveAttribute('data-panel', 'collapsed');
+  await page.getByRole('button', { name: 'Open sources panel' }).click();
+  await expect(html).toHaveAttribute('data-panel', 'open');
+
+  await page.locator('body').press(']');
+  await expect(html).toHaveAttribute('data-panel', 'collapsed');
+  await page.reload();
+  await expect(html).toHaveAttribute('data-panel', 'collapsed');
+  await page.locator('body').press(']');
+  await expect(html).toHaveAttribute('data-panel', 'open');
+});
+
+test('] does not toggle while typing', async ({ page }) => {
+  await signup(page);
+  await page.goto('/app?demo=1');
+  const html = page.locator('html');
+  // composer is only enabled with documents (demo layer)
+  await page.getByLabel('Ask a question about your documents').focus();
+  await page.keyboard.type(']');
+  await expect(html).toHaveAttribute('data-panel', 'open');
+});
+
+test('narrow viewport starts collapsed; clicking a citation reopens with that passage lit', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await signup(page);
+  await page.goto('/app?demo=1');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-panel', 'collapsed');
+  await page.getByRole('button', { name: 'Show source 2' }).first().click();
+  await expect(html).toHaveAttribute('data-panel', 'open');
+  await expect(page.locator('[data-source-id="s2"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-source-id="s1"]')).toHaveClass(/dim/);
+});
