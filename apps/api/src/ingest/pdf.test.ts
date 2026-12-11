@@ -143,4 +143,20 @@ describe('parsePdf', () => {
     const e = (await parsePdf(new Uint8Array(await doc.save())).catch((x: unknown) => x)) as IngestError;
     expect(e.code).toBe('unsupported');
   });
+
+  it('a sparse slide deck says "very little text", not "scanned"', async () => {
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (let i = 1; i <= 10; i++)
+      doc.addPage([595, 842]).drawText(`Slide${i}`, { x: 50, y: 700, size: 40, font });
+    const e = (await parsePdf(new Uint8Array(await doc.save())).catch((x: unknown) => x)) as IngestError;
+    expect(e).toBeInstanceOf(IngestError);
+    expect(e.message).toMatch(/very little text/);
+    expect(e.message).not.toMatch(/Scanned/);
+    // image-only pages keep the scanned message
+    expect(((await parsePdf(load('scanned.pdf')).catch((x: unknown) => x)) as IngestError).message).toMatch(
+      /Scanned PDFs/
+    );
+  });
 });

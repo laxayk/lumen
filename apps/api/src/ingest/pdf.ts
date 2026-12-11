@@ -63,7 +63,15 @@ export async function parsePdf(data: Uint8Array, options: ParsePdfOptions = {}):
     throw new IngestError('unsupported', "This PDF's text is rotated, which isn't supported yet.");
   }
   if (totalChars === 0 && !anyImages) throw new IngestError('empty', MSG.empty);
-  if (totalChars / numPages < MIN_CHARS_PER_PAGE) throw new IngestError('scanned', MSG.scanned);
+  if (totalChars / numPages < MIN_CHARS_PER_PAGE) {
+    // Pages with no text at all (image-only) = scan. Pages that do carry a little text (slide
+    // decks, posters) are not scans, so do not tell the user "scanned".
+    if (emptyPages.length / numPages > 0.5) throw new IngestError('scanned', MSG.scanned);
+    throw new IngestError(
+      'empty',
+      'This PDF has very little text (a few characters per page), so there is nothing useful to search. Slides or posters made mostly of images cannot be read yet.'
+    );
+  }
   // Mostly-text PDFs with a few scanned pages are accepted, but a document where more than
   // MAX_SCANNED_PAGE_SHARE of the pages are image-only would silently miss too much content.
   if (scannedPages / numPages > MAX_SCANNED_PAGE_SHARE) {

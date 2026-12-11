@@ -1,4 +1,5 @@
 /** DOCX parser (LUM-011): mammoth -> HTML -> headings, paragraphs, lists and tables. */
+import JSZip from 'jszip';
 import mammoth from 'mammoth';
 import { StructuredBuilder } from './structured.js';
 import { IngestError, type ParsedDocument } from './types.js';
@@ -11,7 +12,60 @@ const decode = (s: string) =>
     return ENTITIES[e.toLowerCase()] ?? m;
   });
 
+/** Total uncompressed size a .docx may expand to (zip-bomb guard; real documents are far below). */
+export const MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Inflates every entry through a counter and aborts as soon as the running total passes the cap,
+ * so a tiny zip that expands to hundreds of MB is rejected without ever holding it in memory.
+ * The declared sizes are not trusted (a hostile archive can lie about them).
+ */
+/** JSZip's streaming helper exists at runtime but is missing from its type definitions. */
+interface ZipStream {
+  on(event: 'data', cb: (chunk: Uint8Array) => void): ZipStream;
+  on(event: 'error', cb: (err: unknown) => void): ZipStream;
+  on(event: 'end', cb: () => void): ZipStream;
+  pause(): ZipStream;
+  resume(): ZipStream;
+}
+interface WithStream {
+  internalStream(type: 'uint8array'): ZipStream;
+}
+
+async function assertSafeZip(data: Uint8Array): Promise<void> {
+  const tooBig = () =>
+    new IngestError('unsupported', 'This Word file expands to an unreasonable size and was rejected.');
+  const zip = await JSZip.loadAsync(data);
+  let total = 0;
+  for (const entry of Object.values(zip.files)) {
+    if (entry.dir) continue;
+    await new Promise<void>((resolve, reject) => {
+      const stream = (entry as unknown as WithStream).internalStream('uint8array');
+      stream
+        .on('data', (chunk: Uint8Array) => {
+          total += chunk.length;
+          if (total > MAX_DOCX_UNCOMPRESSED_BYTES) {
+            stream.pause();
+            reject(tooBig());
+          }
+        })
+        .on('error', reject)
+        .on('end', resolve)
+        .resume();
+    });
+  }
+}
+
 export async function parseDocx(data: Uint8Array): Promise<ParsedDocument> {
+  try {
+    await assertSafeZip(data);
+  } catch (err) {
+    if (err instanceof IngestError) throw err;
+    throw new IngestError(
+      'corrupt',
+      "This Word file is corrupt or isn't a valid .docx, so it can't be read."
+    );
+  }
   let html: string;
   try {
     html = (await mammoth.convertToHtml({ buffer: Buffer.from(data) })).value;

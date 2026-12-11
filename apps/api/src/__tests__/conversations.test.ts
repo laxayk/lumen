@@ -77,10 +77,12 @@ const llm = {
       };
     else {
       const text = first![2]!;
-      const quote = text.split('\n')[0]!.slice(0, 60);
+      // cut at a word boundary: a number chopped in half would (correctly) fail figure verification
+      const line = text.split('\n')[0]!;
+      const quote = line.length > 60 ? line.slice(0, 60).replace(/\s*\S*$/, '') : line;
       out = {
         answerable: true,
-        answer: `The relevant passage says: ${quote}.`,
+        answer: quote,
         citations: [{ chunkId: first![1], quote }]
       };
     }
@@ -296,6 +298,21 @@ describe('POST /conversations/:id/messages', () => {
     expect(agg.body.assistantMessage.status).toBe('ok');
     expect(agg.body.assistantMessage.caveat).toMatch(/retrieved/);
     expect(agg.body.assistantMessage.content).not.toContain('Note: this is based only');
+  });
+
+  it('chit-chat ("hi", "ok thanks") is refused before retrieval: no LLM call, no embedding', async () => {
+    const a = app();
+    const id = await newConv('A', a);
+    const llmBefore = llmCalls.length;
+    const embedBefore = embedded.length;
+    for (const q of ['hi', 'ok thanks', '?']) {
+      const r = await ask(a, id, q);
+      expect(r.status).toBe(200);
+      expect(r.body.assistantMessage).toMatchObject({ status: 'refused' });
+      expect(r.body.assistantMessage.refusal.reason).toBe('no_relevant_passages');
+    }
+    expect(llmCalls.length).toBe(llmBefore);
+    expect(embedded.length).toBe(embedBefore);
   });
 
   it('tables keep working: a table chunk is cited with its rows as the passage', async () => {

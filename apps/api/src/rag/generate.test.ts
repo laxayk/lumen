@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   AGGREGATION_CAVEAT,
+  isAggregationQuestion,
   buildAnswerPrompt,
   generateAnswer,
   parseModelAnswer,
@@ -88,6 +89,50 @@ describe('buildAnswerPrompt', () => {
       .join('');
     expect(all).not.toContain('gsk_test_secret');
     delete process.env.GROQ_API_KEY;
+  });
+});
+
+describe('aggregation detection', () => {
+  it.each([
+    'What is the total revenue?',
+    'What is the sum of the 2024 and 2025 limits?',
+    'What is the average price per seat?',
+    'How many invoices are overdue?',
+    'How many rows have status open?',
+    'Which region has the highest revenue across all quarters?',
+    'How much was paid in total?'
+  ])('calculation: %s', (q) => expect(isAggregationQuestion(q)).toBe(true));
+  it.each([
+    'How many days do I have to return a purchase?',
+    'What is the notice period?',
+    'What is the maximum fine under the contract?',
+    'How many Federal Reserve Banks have advisory councils?',
+    'What is the 2025 wage base limit?'
+  ])('lookup: %s', (q) => expect(isAggregationQuestion(q)).toBe(false));
+
+  it('no caveat on a simple lookup, caveat when three numeric rows are cited', async () => {
+    const lookup = JSON.stringify({
+      answerable: true,
+      answer: 'You have thirty days.',
+      citations: [{ chunkId: 'c1', quote: 'accepted within thirty days of purchase' }]
+    });
+    const c = [mk('c1', 'Refunds are accepted within thirty days of purchase.')];
+    const r = await generateAnswer(
+      llmReturning(lookup).llm,
+      'How many days do I have to return a purchase?',
+      c
+    );
+    expect(r.aggregationQuestion).toBe(false);
+    expect(r.output.answer).not.toContain(AGGREGATION_CAVEAT);
+
+    const rows = JSON.stringify({
+      answerable: true,
+      answer: 'The rows are A, B and C.',
+      citations: ['A | 1', 'B | 2', 'C | 3'].map((quote) => ({ chunkId: 't', quote }))
+    });
+    const t = [mk('t', 'A | 1\nB | 2\nC | 3', { kind: 'table' })];
+    const r2 = await generateAnswer(llmReturning(rows).llm, 'List the items', t);
+    expect(r2.output.answer).toContain(AGGREGATION_CAVEAT);
   });
 });
 

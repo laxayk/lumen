@@ -38,9 +38,23 @@ OUTPUT: reply with a single JSON object and nothing else:
 {"answerable": boolean, "answer": string, "citations": [{"chunkId": string, "quote": string}]}
 When "answerable" is false, use "answer": "" and "citations": [].`;
 
-const AGGREGATION =
-  /\b(sum|total|totals|average|mean|median|count|how many|combined|overall|in total|altogether|minimum|maximum|highest|lowest|add up)\b/i;
-export const isAggregationQuestion = (q: string): boolean => AGGREGATION.test(q);
+/**
+ * Calculation questions: they need EVERY row, but retrieval returns at most 8 chunks.
+ * Plain lookups ("How many days do I have to return a purchase?") are not calculations.
+ */
+const CALC_WORDS =
+  /\b(sum|sums|summed|add(?:ed)? up|average|averaged|mean|median|combined|altogether|in total|totals?|grand total)\b/i;
+const COUNT_ROWS =
+  /\b(?:count|number|how many)\b(?:\s+\w+){0,3}?\s+(?:rows?|entries|items|invoices|records|lines|transactions|orders|customers|employees|employers)\b/i;
+const EXTREME_ACROSS =
+  /\b(highest|lowest|maximum|minimum|largest|smallest|biggest)\b[^?]*\b(all|every|each|across|among|overall)\b/i;
+export const isAggregationQuestion = (q: string): boolean =>
+  CALC_WORDS.test(q) || COUNT_ROWS.test(q) || EXTREME_ACROSS.test(q);
+
+/** True when the answer cites several numeric table rows (a calculation in disguise). */
+export function citesNumericRows(citations: { quote: string }[]): boolean {
+  return citations.filter((c) => c.quote.includes('|') && /\d/.test(c.quote)).length >= 3;
+}
 
 /** Standard caveat appended when an aggregation answer does not state its basis (D7). */
 export const AGGREGATION_CAVEAT =
@@ -168,7 +182,7 @@ export async function generateAnswer(
   }
   if (
     output.answerable &&
-    aggregationQuestion &&
+    (aggregationQuestion || citesNumericRows(output.citations)) &&
     !/retrieved|based (only )?on|partial|not (a )?complete/i.test(output.answer)
   ) {
     output = { ...output, answer: `${output.answer.trimEnd()}\n\n${AGGREGATION_CAVEAT}` };

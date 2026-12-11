@@ -12,7 +12,7 @@ import { GroqError, GroqRateLimitedError, type ChatRequest, type ChatResult } fr
 import type { LlmBudget } from '../limits';
 import type { NewCitation } from '../repo/citations';
 import type { Repos } from '../repo';
-import { DEFAULT_GATE_CONFIG, relevanceGate, type GateConfig } from './gate';
+import { DEFAULT_GATE_CONFIG, isTooShortQuestion, relevanceGate, type GateConfig } from './gate';
 import { AGGREGATION_CAVEAT, generateAnswer, type ChatLlm } from './generate';
 import { retrieve, type EmbedQuery } from './retrieve';
 import { REFUSAL_MESSAGE, type RetrievedChunk } from './types';
@@ -194,6 +194,16 @@ export async function runPipeline(
 ): Promise<PipelineOutcome> {
   const gateCfg = { ...DEFAULT_GATE_CONFIG, ...deps.gate };
   const llm = metered(deps.llm, deps.budget, userId);
+  if (isTooShortQuestion(question)) {
+    // nothing to search for: no retrieval, no LLM call, no budget used
+    return {
+      kind: 'refused',
+      content: REFUSAL_MESSAGE,
+      refusal: { reason: 'no_relevant_passages', threshold: gateCfg.minCosine, closest: [] },
+      degraded: false,
+      model: null
+    };
+  }
   try {
     let query = question;
     if (history.some((m) => m.status !== 'removed')) {
@@ -226,13 +236,23 @@ export async function runPipeline(
     }
 
     const generated = await generateAnswer(llm, question, retrieved);
-    const verdict = verifyAnswer({ output: generated.output, retrieved, userId });
+    const verdict = verifyAnswer({
+      output: generated.output,
+      retrieved,
+      userId,
+      aggregation: generated.aggregationQuestion
+    });
     if (verdict.kind === 'refusal') {
       return {
         kind: 'refused',
         content: REFUSAL_MESSAGE,
         refusal: {
-          reason: verdict.reason === 'no_valid_citation' ? 'unverified_citations' : 'model_declined',
+          reason:
+            verdict.reason === 'no_valid_citation' ||
+            verdict.reason === 'unsupported_figures' ||
+            verdict.reason === 'unsupported_answer'
+              ? 'unverified_citations'
+              : 'model_declined',
           threshold: gateCfg.minCosine,
           closest: closestOf(retrieved, gateCfg.closestCount)
         },
