@@ -1,7 +1,7 @@
 import { createApp } from './app';
 import { EnvError, loadEnv } from './config';
 import { createDb, createSql, pingDb } from './db';
-import { embedPassages, embedQuery, loadTokenCounter } from './embed';
+import { embedderLoaded, embedPassages, embedQuery, loadTokenCounter, warmEmbedder } from './embed';
 import { startSessionPurge } from './jobs/session-purge';
 import { createAnalyser } from './jobs/analysis';
 import { IngestionWorker } from './jobs/ingestion-worker';
@@ -61,6 +61,7 @@ function main(): void {
     batchSize: env.EMBED_BATCH,
     timeoutMs: env.INGEST_TIMEOUT_MS,
     loadTokenCounter,
+    modelReady: embedderLoaded,
     concurrency: env.INGEST_CONCURRENCY,
     analyse
   });
@@ -79,6 +80,17 @@ function main(): void {
   });
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT }, 'api listening');
+    if (llmKind === 'none')
+      logger.warn('chat disabled: GROQ_API_KEY is not set (set it, or LLM_MODE=fake for the demo model)');
+    // Warm the embedding model in the background: on a first run it downloads (~118 MB).
+    warmEmbedder()
+      .then(() => logger.info('embedding model ready'))
+      .catch((err: unknown) =>
+        logger.error(
+          { err: err instanceof Error ? err.message : 'unknown' },
+          'embedding model failed to load'
+        )
+      );
     worker
       .recover()
       .then((n) => n > 0 && logger.info({ count: n }, 're-queued interrupted ingestions'))

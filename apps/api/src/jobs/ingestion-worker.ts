@@ -16,6 +16,8 @@ export interface IngestionWorkerOptions {
   logger: Logger;
   /** Embeds passages in order. Real: `embedPassages` from ../embed. */
   embed: (texts: string[]) => Promise<number[][]>;
+  /** True once the embedding model is loaded; until then the progress label says it is being prepared. */
+  modelReady?: () => boolean;
   /** Token counter shared with the embedder. Real: `loadTokenCounter` from ../embed. */
   loadTokenCounter: () => Promise<(text: string) => number>;
   /** Parallel jobs. Default 1: the embedder needs ~0.75-1.7 GB RSS. */
@@ -231,7 +233,12 @@ export class IngestionWorker implements IngestionQueue {
         stage: 'embedding',
         page,
         totalPages,
-        label: page ? `Embedding page ${page} of ${totalPages}` : 'Embedding'
+        label:
+          this.o.modelReady && !this.o.modelReady()
+            ? 'Preparing the embedding model (first run only)'
+            : page
+              ? `Embedding page ${page} of ${totalPages}`
+              : 'Embedding'
       });
       const out = await this.o.embed(batch.map((c) => c.text));
       if (out.length !== batch.length) throw new Error('embedder returned a different number of vectors');
