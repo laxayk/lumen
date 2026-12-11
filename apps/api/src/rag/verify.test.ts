@@ -98,6 +98,85 @@ describe('verifyAnswer', () => {
     expect(r.citations).toHaveLength(1);
   });
 
+  it('ignores markdown emphasis and code markers on both sides', () => {
+    const md = chunk({
+      text: '**No streaming (D1).** Lumen returns each answer after it is `verified` by the server.'
+    });
+    const r = run(
+      ans([
+        {
+          chunkId: 'c1',
+          quote: 'No streaming (D1). Lumen returns each answer after it is verified by the server.'
+        }
+      ]),
+      [md]
+    );
+    expect(r.kind).toBe('answer');
+  });
+
+  describe('quotes joined with an inner ellipsis', () => {
+    const long = chunk({
+      text: 'No streaming (D1). Lumen returns each answer only after it is complete and verified. Many unrelated words sit here in the middle of the passage. We accept a few seconds of waiting to guarantee that nothing unverified is ever shown.'
+    });
+    const answer =
+      'Lumen returns each answer only after it is complete and verified, so nothing unverified is shown.';
+    it('accepts fragments that each appear verbatim, in order, and keeps the longest verbatim fragment', () => {
+      const r = run(
+        ans(
+          [
+            {
+              chunkId: 'c1',
+              quote:
+                'Lumen returns each answer only after it is complete and verified... to guarantee that nothing unverified is ever shown.'
+            }
+          ],
+          { answer }
+        ),
+        [long]
+      );
+      expect(r.kind).toBe('answer');
+      if (r.kind !== 'answer') throw new Error();
+      expect(normalizeForMatch(long.text)).toContain(normalizeForMatch(r.citations[0]!.quote));
+      expect(r.citations[0]!.quote).not.toContain('...');
+    });
+    it('rejects when one fragment is invented', () => {
+      const r = run(
+        ans(
+          [
+            {
+              chunkId: 'c1',
+              quote:
+                'Lumen returns each answer only after it is complete and verified ... and it also deletes your files.'
+            }
+          ],
+          { answer }
+        ),
+        [long]
+      );
+      expect(r).toMatchObject({ kind: 'refusal', reason: 'no_valid_citation' });
+    });
+    it('rejects fragments given in the wrong order', () => {
+      const r = run(
+        ans(
+          [
+            {
+              chunkId: 'c1',
+              quote:
+                'to guarantee that nothing unverified is ever shown ... Lumen returns each answer only after it is complete and verified'
+            }
+          ],
+          { answer }
+        ),
+        [long]
+      );
+      expect(r).toMatchObject({ kind: 'refusal', reason: 'no_valid_citation' });
+    });
+    it('rejects when every fragment is only a sliver', () => {
+      const r = run(ans([{ chunkId: 'c1', quote: 'the ... of' }], { answer }), [long]);
+      expect(r).toMatchObject({ kind: 'refusal', reason: 'no_valid_citation' });
+    });
+  });
+
   describe('normalisation', () => {
     it('case and whitespace', () => {
       expect(run(ans([{ chunkId: 'c1', quote: 'WITH   60 DAYS\n written notice' }])).kind).toBe('answer');
