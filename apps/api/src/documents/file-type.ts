@@ -13,6 +13,10 @@ export function extensionOf(name: string): string {
 }
 
 function looksLikeText(buf: Buffer): boolean {
+  // UTF-16 with a byte-order mark legitimately contains NUL bytes; the parser decodes it.
+  if (buf.length >= 2 && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff))) {
+    return buf.length % 2 === 0 || buf.length > 2;
+  }
   const sample = buf.subarray(0, 8192);
   if (sample.includes(0)) return false;
   // A truncated multi-byte char at the cut is fine; decode leniently and count replacements.
