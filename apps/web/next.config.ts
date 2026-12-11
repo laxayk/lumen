@@ -1,5 +1,18 @@
 import type { NextConfig } from 'next';
 
+import { readFileSync } from 'node:fs';
+
+// `next dev` only reads apps/web/.env*, but the repo keeps one .env at the root. Take API_URL (and
+// nothing else: the root file also holds server secrets) from there when it is not already set.
+if (!process.env.API_URL) {
+  try {
+    const m = /^API_URL=(.+)$/m.exec(readFileSync(new URL('../../.env', import.meta.url), 'utf8'));
+    if (m?.[1]) process.env.API_URL = m[1].trim().replace(/^["']|["']$/g, '');
+  } catch {
+    /* no root .env: the default below applies */
+  }
+}
+
 // The browser only ever talks to same-origin /api/*; Next proxies it to the Express API.
 // That keeps the session cookie first-party (no CORS, no third-party cookie rules).
 const apiUrl = (process.env.API_URL ?? 'http://localhost:4000').replace(/\/+$/, '');

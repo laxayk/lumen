@@ -32,6 +32,8 @@ export interface AppDeps {
   guards?: Guards;
   /** Groq client (or a mock). Absent = chat returns 503 llm_not_configured. */
   llm?: ChatLlm;
+  /** Reported by GET /health. Default: 'groq' when an llm is present, else 'none'. */
+  llmKind?: 'groq' | 'fake' | 'none';
   /** Query embedder (real: embedQuery from ./embed). */
   embedQuery?: EmbedQuery;
   gate?: Partial<GateConfig>;

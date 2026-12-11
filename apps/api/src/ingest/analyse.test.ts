@@ -199,6 +199,6 @@ describe('analyseDocument', () => {
     expect(cols.suggestedQuestions).toHaveLength(4);
     expect(cols.injectionFlags).toEqual([]);
     const failed = toDocumentColumns({ ...ok, summary: null, summaryFailure: 'rate_limited' });
-    expect(failed).toMatchObject({ summary: null, suggestedQuestions: null });
+    expect(failed).toEqual({ injectionFlags: [] }); // a failed run must not overwrite an existing summary
   });
 });

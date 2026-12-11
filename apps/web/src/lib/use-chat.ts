@@ -160,7 +160,27 @@ export function useChat({
     void open(null);
   }, [open]);
 
+  /**
+   * A document was deleted or replaced: the server cleared the dependent answers (and titles), so
+   * reload the list and the open thread instead of keeping deleted passages on screen.
+   */
+  const resync = useCallback(async () => {
+    if (pending !== null) return;
+    try {
+      const list = await chatApi.listConversations();
+      setConversations(list);
+      const id = activeRef.current;
+      if (id && list.some((c) => c.id === id)) {
+        const msgs = await chatApi.listMessages(id);
+        if (activeRef.current === id) setMessages(msgs);
+      }
+    } catch {
+      /* keep what is shown; the next navigation reloads */
+    }
+  }, [pending]);
+
   return {
+    resync,
     conversations,
     activeId,
     messages,

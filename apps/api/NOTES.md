@@ -1,11 +1,17 @@
 # API deployment notes
 
-- **Set `NODE_ENV=production` on the host.** It turns on the `Secure` flag of the `lumen_session` cookie, `trust proxy` (so per-IP rate limits see the real client address behind Railway/Render) and the check that rejects the `.env.example` placeholder `SESSION_SECRET`. The API does not warn when it is unset, so a forgotten variable silently means non-Secure cookies.
-- `SESSION_SECRET` was removed: sessions are 256-bit random tokens stored as SHA-256 hashes, so a pepper adds nothing, and nothing in the code read it. Old `.env` files that still contain it are ignored.
+- **Set `NODE_ENV=production` on the host.** It turns on the `Secure` flag of the `lumen_session` cookie, `trust proxy` (so per-IP rate limits see the real client address behind Railway/Render) and the refusal of `LLM_MODE=fake`. The API does not warn when it is unset, so a forgotten variable silently means non-Secure cookies.
+- Sessions are 256-bit random tokens stored as SHA-256 hashes, so there is no `SESSION_SECRET`; old `.env` files that still contain it are ignored.
 - `TRUST_PROXY` = number of proxy hops that set `X-Forwarded-For` (Vercel rewrite + Railway = 2). Rate limits key on the client IP, so a wrong value makes everyone share one bucket (too low) or lets clients spoof IPs (too high). Default: 1 in production, 0 otherwise.
 - All API responses carry `Cache-Control: no-store`. Expired sessions are purged on boot and hourly.
 - Migrations (0003 adds a unique live-sha256 index that closes the concurrent-upload race) are applied with `npm run db:migrate` (idempotent; `drizzle/` holds the SQL). `0001_owner_integrity.sql` was reordered by hand so the unique constraints exist before the composite foreign keys that reference them.
 - Guard and limit settings: `RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL`, `INGEST_CONCURRENCY`.
+
+## Demo model (LUM-041)
+
+- `LLM_MODE=fake` replaces Groq with `src/llm/fake.ts`, a deterministic extractive model (same `chat` interface: follow-up rewrite, answer JSON with verbatim quotes, summary/topics/questions JSON). For development, QA and demos without a key only.
+- Safety: the env schema rejects `LLM_MODE=fake` when `NODE_ENV=production` (the API exits with an error naming `LLM_MODE`). `GET /health` returns `llm: "groq" | "fake" | "none"`; the web app shows a "Demo mode: extractive answers, no real language model" badge when it is `fake`. A warning is logged at start.
+- Limits: it cannot paraphrase, combine facts or calculate; question quality is not representative of the real model. Retrieval, gate and verification are the real code paths.
 
 ## Isolation suite and mutation check (LUM-031)
 
@@ -13,7 +19,7 @@
 - `npm run test:mutation -w @lumen/api` (script `apps/api/scripts/mutation-check.ts`) removes one `user_id` filter at a time, runs the isolation suites, requires them to fail, and restores the file (also on Ctrl-C). Last run, all detected:
   - documents.get, documents.delete (target select), chunks.searchVector, chunks.getWithNeighbours, conversations.get, conversations.delete, messages.listByConversation, citations.listByMessage: each KILLED by 1 to 8 failing tests.
   - chunks.searchText and a second searchVector variant: these have two independent guards (the `chunks.user_id` filter and the owner condition of the join to `documents`), so removing only one is an equivalent mutant by design. The script removes both and both are KILLED.
-- When a summary route exists, add it to `ISOLATION_CASES`; the inventory test will fail until you do.
+- Every route with a path parameter (including the summary routes) needs a case in `ISOLATION_CASES`; the inventory test fails until you add it.
 
 ## Host sizing and memory
 
@@ -31,6 +37,6 @@
 
 ## Storage quota
 
-- Per user: `MAX_DOCS_PER_USER` (default 50) and `MAX_BYTES_PER_USER` (default 200 MB), counted over current and in-flight (`processing`) documents only. Superseded versions and failed attempts have released their file and are not counted. Checked on upload, replace and keepBoth before anything is stored; a replace takes over the slot and bytes of the version it replaces. Over the limit: `413 quota_exceeded` with a message telling the user to delete a document.
-- Global backstop: `MAX_TOTAL_DOCS` (default 2000) live documents across all users; beyond it uploads get `503 service_busy` with `retryAfterSeconds`, while browsing and chat keep working. The check is not atomic with the insert, so concurrent uploads can overshoot slightly.
+- Per user: `MAX_DOCS_PER_USER` (default 30) and `MAX_BYTES_PER_USER` (default 100 MB), counted over current and in-flight (`processing`) documents only. Superseded versions and failed attempts have released their file and are not counted. Checked on upload, replace and keepBoth before anything is stored; a replace takes over the slot and bytes of the version it replaces. Over the limit: `413 quota_exceeded` with a message telling the user to delete a document.
+- Global backstops across all users, counting current and `processing` documents only: `MAX_TOTAL_DOCS` (default 2000) and `MAX_TOTAL_BYTES` (default 300 MB; files are stored as bytea, so a 0.5 GB free Neon database fills up). A replace only counts its growth. Beyond either, uploads get `503 service_busy` with `retryAfterSeconds`, while browsing and chat keep working. The check is not atomic with the insert, so concurrent uploads can overshoot slightly.
 - `GET /documents` and `GET /documents/:id` include `tablesDetected`, `injectionCount` and `hasSummary`, so the library cards need no per-document summary request.

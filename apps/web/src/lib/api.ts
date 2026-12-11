@@ -50,6 +50,21 @@ export function parseErrorBody(status: number, body: unknown): ApiError {
   return new ApiError(status, 'unknown_error', 'Something went wrong. Please try again.');
 }
 
+let expiring = false;
+/**
+ * Any 401 outside the login/signup/logout calls means the session ended mid-use: drop the cookie,
+ * then go to the login page (which says so) and come back to the same place afterwards.
+ */
+function sessionExpired(): void {
+  if (expiring || typeof window === 'undefined') return;
+  expiring = true;
+  const next = window.location.pathname + window.location.search;
+  const target = `/login?expired=1${next.startsWith('/app') ? `&next=${encodeURIComponent(next)}` : ''}`;
+  void fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+    .catch(() => undefined)
+    .finally(() => window.location.assign(target));
+}
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, headers, ...rest } = init;
   let res: Response;
@@ -69,6 +84,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   }
   if (res.status === 204) return undefined as T;
   const body: unknown = await res.json().catch(() => null);
+  if (res.status === 401 && !/^\/auth\/(login|signup|logout)$/.test(path)) sessionExpired();
   if (!res.ok) throw parseErrorBody(res.status, body);
   return body as T;
 }

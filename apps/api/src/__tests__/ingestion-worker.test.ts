@@ -55,6 +55,29 @@ beforeEach(() => {
 });
 
 describe('ingestion worker', () => {
+  it('while the embedding model is not loaded the progress label says it is being prepared', async () => {
+    let ready = false;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let started!: () => void;
+    const hasStarted = new Promise<void>((r) => (started = r));
+    const w = worker({
+      modelReady: () => ready,
+      embed: async (texts) => {
+        started();
+        await gate;
+        ready = true;
+        return texts.map(() => axisVector(4));
+      }
+    });
+    const d = await newDoc();
+    w.enqueue(t.a.id, d.id);
+    await hasStarted;
+    expect(w.progress(t.a.id, d.id)?.label).toBe('Preparing the embedding model (first run only)');
+    release();
+    await w.idle();
+  });
+
   it('happy path: chunks with embeddings exist, document is ready, current and searchable', async () => {
     const w = worker();
     const d = await newDoc();

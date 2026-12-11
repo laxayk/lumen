@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const envSchema = z.object({
+const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z
@@ -9,6 +9,11 @@ const envSchema = z.object({
     .regex(/^postgres(ql)?:\/\//, 'must be a postgres:// URL'),
   WEB_ORIGIN: z.string().url(),
   GROQ_API_KEY: z.string().optional(),
+  /**
+   * `fake` swaps Groq for a deterministic extractive demo model (development, QA, demos without a key).
+   * Refused when NODE_ENV=production.
+   */
+  LLM_MODE: z.enum(['groq', 'fake']).optional(),
   GROQ_MODEL_MAIN: z.string().default('openai/gpt-oss-120b'),
   GROQ_MODEL_FAST: z.string().default('openai/gpt-oss-20b'),
   RATE_UPLOAD_PER_MIN: z.coerce.number().int().min(1).default(20),
@@ -22,13 +27,19 @@ const envSchema = z.object({
   EMBED_BATCH: z.coerce.number().int().min(1).max(32).default(8),
   /** Wall-clock limit for parsing one document (and for its summary), in milliseconds. */
   INGEST_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
-  MAX_DOCS_PER_USER: z.coerce.number().int().min(1).default(50),
-  /** Stored bytes per user (current + in-flight documents), default 200 MB. */
+  MAX_DOCS_PER_USER: z.coerce.number().int().min(1).default(30),
+  /** Stored bytes per user (current + in-flight documents), default 100 MB. */
   MAX_BYTES_PER_USER: z.coerce
     .number()
     .int()
     .min(1)
-    .default(200 * 1024 * 1024),
+    .default(100 * 1024 * 1024),
+  /** Stored bytes across all users (files live in the database), default 300 MB. */
+  MAX_TOTAL_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(300 * 1024 * 1024),
   /** Backstop on live documents across all users. */
   MAX_TOTAL_DOCS: z.coerce.number().int().min(1).default(2000),
   INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
@@ -38,6 +49,16 @@ const envSchema = z.object({
    */
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info')
+});
+
+const envSchema = baseSchema.superRefine((env, ctx) => {
+  if (env.LLM_MODE === 'fake' && env.NODE_ENV === 'production') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['LLM_MODE'],
+      message: 'the fake demo model must never run in production (unset LLM_MODE or use groq)'
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

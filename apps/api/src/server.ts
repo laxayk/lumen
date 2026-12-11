@@ -1,11 +1,12 @@
 import { createApp } from './app';
 import { EnvError, loadEnv } from './config';
 import { createDb, createSql, pingDb } from './db';
-import { embedPassages, embedQuery, loadTokenCounter } from './embed';
+import { embedderLoaded, embedPassages, embedQuery, loadTokenCounter, warmEmbedder } from './embed';
 import { startSessionPurge } from './jobs/session-purge';
 import { createAnalyser } from './jobs/analysis';
 import { IngestionWorker } from './jobs/ingestion-worker';
 import { createGuards } from './limits';
+import { createFakeLlm } from './llm/fake';
 import { createGroqClient } from './llm/groq';
 import { createLogger } from './logger';
 import { createRepos } from './repo';
@@ -33,17 +34,26 @@ function main(): void {
     quota: {
       maxDocsPerUser: env.MAX_DOCS_PER_USER,
       maxBytesPerUser: env.MAX_BYTES_PER_USER,
-      maxTotalDocs: env.MAX_TOTAL_DOCS
+      maxTotalDocs: env.MAX_TOTAL_DOCS,
+      maxTotalBytes: env.MAX_TOTAL_BYTES
     }
   });
   // Without GROQ_API_KEY chat answers 503 llm_not_configured (uploads and the library still work).
-  const llm = env.GROQ_API_KEY
-    ? createGroqClient({
-        apiKey: env.GROQ_API_KEY,
-        mainModel: env.GROQ_MODEL_MAIN,
-        fastModel: env.GROQ_MODEL_FAST
-      })
-    : undefined;
+  // LLM_MODE=fake (never in production, enforced by the env schema) uses the extractive demo model.
+  const llmKind: 'groq' | 'fake' | 'none' =
+    env.LLM_MODE === 'fake' ? 'fake' : env.GROQ_API_KEY ? 'groq' : 'none';
+  const llm =
+    llmKind === 'fake'
+      ? createFakeLlm()
+      : env.GROQ_API_KEY
+        ? createGroqClient({
+            apiKey: env.GROQ_API_KEY,
+            mainModel: env.GROQ_MODEL_MAIN,
+            fastModel: env.GROQ_MODEL_FAST
+          })
+        : undefined;
+  if (llmKind === 'fake')
+    logger.warn('LLM_MODE=fake: answers are extractive demo output, not a language model');
   const analyse = createAnalyser(llm, guards.budget);
   const worker = new IngestionWorker({
     repos,
@@ -52,6 +62,7 @@ function main(): void {
     batchSize: env.EMBED_BATCH,
     timeoutMs: env.INGEST_TIMEOUT_MS,
     loadTokenCounter,
+    modelReady: embedderLoaded,
     concurrency: env.INGEST_CONCURRENCY,
     analyse
   });
@@ -59,6 +70,7 @@ function main(): void {
     env,
     logger,
     checkDb: () => pingDb(sql),
+    llmKind,
     repos,
     ingestion: worker,
     embedQuery,
@@ -69,6 +81,17 @@ function main(): void {
   });
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT }, 'api listening');
+    if (llmKind === 'none')
+      logger.warn('chat disabled: GROQ_API_KEY is not set (set it, or LLM_MODE=fake for the demo model)');
+    // Warm the embedding model in the background: on a first run it downloads (~118 MB).
+    warmEmbedder()
+      .then(() => logger.info('embedding model ready'))
+      .catch((err: unknown) =>
+        logger.error(
+          { err: err instanceof Error ? err.message : 'unknown' },
+          'embedding model failed to load'
+        )
+      );
     worker
       .recover()
       .then((n) => n > 0 && logger.info({ count: n }, 're-queued interrupted ingestions'))

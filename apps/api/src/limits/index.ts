@@ -23,6 +23,8 @@ export interface QuotaConfig {
   maxBytesPerUser: number;
   /** Backstop across all users (small free database). */
   maxTotalDocs: number;
+  /** Backstop on stored file bytes across all users (a 0.5 GB free database holds the files as bytea). */
+  maxTotalBytes: number;
 }
 
 export const DEFAULT_LIMITS: LimitConfig = {
@@ -30,7 +32,12 @@ export const DEFAULT_LIMITS: LimitConfig = {
   chatPerMin: 10,
   ipPerMin: 300,
   budget: { perUserPerDay: 100, globalPerDay: 1000 },
-  quota: { maxDocsPerUser: 50, maxBytesPerUser: 200 * 1024 * 1024, maxTotalDocs: 2000 }
+  quota: {
+    maxDocsPerUser: 30,
+    maxBytesPerUser: 100 * 1024 * 1024,
+    maxTotalDocs: 2000,
+    maxTotalBytes: 300 * 1024 * 1024
+  }
 };
 
 function limiter(

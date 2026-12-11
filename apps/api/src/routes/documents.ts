@@ -245,6 +245,16 @@ export function documentsRouter(deps: ResolvedDeps): Router {
         3600
       );
     }
+    const liveBytes = await repos.documents.liveBytesAll();
+    if (liveBytes + addBytes - (replacing?.isCurrent ? replacing.size : 0) > q.maxTotalBytes) {
+      throw new HttpError(
+        503,
+        'service_busy',
+        'Lumen has run out of storage space for new documents right now. Please try again later.',
+        undefined,
+        3600
+      );
+    }
     const used = await repos.documents.usage(userId);
     const docs = used.count + 1 - (replacing?.isCurrent ? 1 : 0);
     const bytes = used.bytes + addBytes - (replacing?.isCurrent ? replacing.size : 0);

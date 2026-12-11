@@ -30,10 +30,15 @@ let extractorPromise: Promise<Extractor> | undefined;
 let tokenizerPromise: Promise<Tokenizer> | undefined;
 type Tokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>;
 
+let extractorReady = false;
+/** True once the embedding model is loaded (false while it is still downloading on a first run). */
+export const embedderLoaded = (): boolean => extractorReady;
+
 function getExtractor(): Promise<Extractor> {
-  extractorPromise ??= pipeline('feature-extraction', EMBED_MODEL, { dtype: 'q8' }).then(
-    (p) => p as unknown as Extractor
-  );
+  extractorPromise ??= pipeline('feature-extraction', EMBED_MODEL, { dtype: 'q8' }).then((p) => {
+    extractorReady = true;
+    return p as unknown as Extractor;
+  });
   // allow retry if loading failed (e.g. offline)
   extractorPromise.catch(() => {
     extractorPromise = undefined;
@@ -131,4 +136,10 @@ export function dot(a: number[], b: number[]): number {
 export async function loadTokenCounter(): Promise<(text: string) => number> {
   const tok = await getTokenizer();
   return (text) => (tok.encode(text, { add_special_tokens: false }) as number[]).length;
+}
+
+/** Load the model and tokenizer now (downloads on a first run) so the first upload does not wait for it. */
+export async function warmEmbedder(): Promise<void> {
+  await loadTokenCounter();
+  await embedQuery('warm up');
 }

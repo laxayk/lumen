@@ -7,21 +7,22 @@ Web on Vercel, API on Railway, database on Neon. Secrets live only in the host d
 1. New project from the GitHub repo. Root directory: the **repository root** (the API is an npm workspace and imports `packages/shared`). `railway.json` in the repo root sets the build (`npm ci`), the start command (`npm run start:api`), the health check (`/health`) and restart-on-failure. If you configure it by hand: start command `npm run start:api`, health check path `/health`.
 2. Environment variables (Railway service settings):
 
-| Variable                                                                                                | Value                                                                                          |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                                                              | `production` (Secure cookies, proxy trust). Required.                                          |
-| `TRUST_PROXY`                                                                                           | `2` (Vercel rewrite + Railway proxy). Rate limits key on the client IP.                        |
-| `DATABASE_URL`                                                                                          | Neon string, e.g. `postgres://user:pass@ep-xxx-pooler.region.aws.neon.tech/db?sslmode=require` |
-| `WEB_ORIGIN`                                                                                            | The exact Vercel origin, e.g. `https://lumen.vercel.app` (CORS allows only this)               |
-| `GROQ_API_KEY`                                                                                          | Your Groq key. Without it chat answers 503 `llm_not_configured`.                               |
-| `GROQ_MODEL_MAIN`                                                                                       | `openai/gpt-oss-120b`                                                                          |
-| `GROQ_MODEL_FAST`                                                                                       | `openai/gpt-oss-20b`                                                                           |
-| `EMBED_BATCH`                                                                                           | `8` (default); use `2` on a small instance to lower peak memory                                |
-| `INGEST_CONCURRENCY`                                                                                    | `1` (default)                                                                                  |
-| `INGEST_TIMEOUT_MS`                                                                                     | `120000` (default)                                                                             |
-| `GATE_MIN_COSINE`                                                                                       | optional, default `0.84`                                                                       |
-| `RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL` | optional, defaults 20 / 10 / 300 / 100 / 1000                                                  |
-| `LOG_LEVEL`                                                                                             | optional, default `info`                                                                       |
+| Variable                                                                                                | Value                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`                                                                                              | `production` (Secure cookies, proxy trust). Required.                                                                                                        |
+| `TRUST_PROXY`                                                                                           | `2` (Vercel rewrite + Railway proxy). Rate limits key on the client IP.                                                                                      |
+| `DATABASE_URL`                                                                                          | Neon string, e.g. `postgres://user:pass@ep-xxx-pooler.region.aws.neon.tech/db?sslmode=require`                                                               |
+| `WEB_ORIGIN`                                                                                            | The exact Vercel origin, e.g. `https://lumen.vercel.app` (CORS allows only this)                                                                             |
+| `GROQ_API_KEY`                                                                                          | Your Groq key. Without it chat answers 503 `llm_not_configured`.                                                                                             |
+| `GROQ_MODEL_MAIN`                                                                                       | `openai/gpt-oss-120b`                                                                                                                                        |
+| `GROQ_MODEL_FAST`                                                                                       | `openai/gpt-oss-20b`                                                                                                                                         |
+| `EMBED_BATCH`                                                                                           | `8` (default); use `2` on a small instance to lower peak memory                                                                                              |
+| `INGEST_CONCURRENCY`                                                                                    | `1` (default)                                                                                                                                                |
+| `INGEST_TIMEOUT_MS`                                                                                     | `120000` (default)                                                                                                                                           |
+| `GATE_MIN_COSINE`                                                                                       | optional, default `0.84`                                                                                                                                     |
+| `RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL` | optional, defaults 20 / 10 / 300 / 100 / 1000                                                                                                                |
+| `MAX_TOTAL_BYTES`, `MAX_BYTES_PER_USER`, `MAX_DOCS_PER_USER`, `MAX_TOTAL_DOCS`                          | optional storage caps, defaults 300 MB / 100 MB / 30 / 2000 (uploaded files live in Postgres; keep `MAX_TOTAL_BYTES` well below the Neon free plan's 0.5 GB) |
+| `LOG_LEVEL`                                                                                             | optional, default `info`                                                                                                                                     |
 
 `PORT` is set by Railway. Do not set `SESSION_SECRET` (no longer used).
 
@@ -43,13 +44,34 @@ The API keeps the embedding model in memory, so it should not sleep. After a res
 
 ## Web on Vercel
 
-Set `API_URL` to the Railway public URL; the `/api/*` rewrite strips the prefix, so cookies stay first-party.
+The browser only talks to same-origin `/api/*`; `apps/web/next.config.ts` rewrites it to the Railway API (`/api/x` becomes `<API_URL>/x`), so the session cookie stays first-party. No `vercel.json` is needed (Vercel detects Next.js and the npm workspace).
+
+Project settings:
+
+| Setting                        | Value                                                                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework preset               | Next.js (auto-detected)                                                                                                                       |
+| Root Directory                 | `apps/web` (leave "Include source files outside of the Root Directory" **enabled**: the web app imports `packages/shared` from the workspace) |
+| Install command                | default (Vercel runs `npm install` at the repository root because of the workspaces)                                                          |
+| Build command                  | default (`next build`, from `apps/web/package.json`)                                                                                          |
+| Output directory               | default                                                                                                                                       |
+| Node.js version                | 22.x (the repo requires `>=20`; verified locally with Node 22)                                                                                |
+| Environment variable `API_URL` | the Railway public URL, e.g. `https://lumen-api.up.railway.app` (no trailing path), enabled for **Production and Preview, and for Build**     |
+
+Things to know:
+
+- **`API_URL` is baked at build time.** Next computes `rewrites()` during `next build` and stores the destination in `.next/routes-manifest.json` (checked: building with `API_URL=https://example-api.up.railway.app` produced `"destination": "https://example-api.up.railway.app/:path*"`). Changing `API_URL` in Vercel therefore needs a **redeploy** (a rebuild; "Redeploy" without cache is safest). `src/lib/server-auth.ts` also reads `API_URL` at runtime on the server, so keep one value for both.
+- **No secrets or `NEXT_PUBLIC_*` variables** exist in the web app. Only `API_URL` is read, and only on the server and in `next.config.ts`; the production build output under `.next/static` contains neither the API URL nor any key (checked by grep). Do not add the Groq key, the database URL or anything else to the Vercel project.
+- **Upload size through the proxy.** Next buffers proxied request bodies and truncates past `experimental.proxyClientMaxBodySize` (installed Next 16.5.1 still supports it; default 10 MiB, set to `16mb` in `next.config.ts` because a 10 MB file plus multipart overhead can exceed the default). Verified locally with `next build && next start` and a stub backend: 1, 10 and 14 MiB bodies arrived complete at the backend through `/api/documents`; a 17 MiB body logged `Request body exceeded 16MB` and was cut off. The API itself rejects files over 10 MB, so 16 MiB is only headroom.
+- **Not verified: Vercel's own limits.** On Vercel an external rewrite is served by Vercel's routing layer, not by the Next server, so `proxyClientMaxBodySize` may not even apply, and Vercel may impose its own request-body or timeout limits on proxied requests (the documented 4.5 MB limit is for Vercel Functions; whether it also covers external rewrites could not be checked without deploying). **After the first deploy, upload a ~9 MB PDF through the Vercel URL** (smoke checklist). If it fails with 413 or a cut-off body, the fallback is to send uploads straight to the Railway origin (needs `WEB_ORIGIN` CORS with credentials and a cookie that works cross-site, which is a code change), or to move the web app to a host that runs `next start`.
+- `TRUST_PROXY=2` on the API assumes exactly two hops (Vercel, then Railway). If the first request after deploy shows every user sharing one rate-limit bucket, adjust it.
 
 ## Smoke checklist (record results here after deploying)
 
-- [ ] `GET <api>/health` returns `{"status":"ok","db":"up"}`
+- [ ] `GET <api>/health` returns `{"status":"ok","db":"up","llm":"groq"}` (never `"fake"` in production: the API refuses to start with `LLM_MODE=fake`)
 - [ ] Sign up in an incognito window, reload: still signed in (cookie is first-party and Secure)
 - [ ] Upload an unseen PDF: status goes processing to ready; the document shows page progress
+- [ ] Upload a ~9 MB PDF through the Vercel URL (checks the rewrite body-size limit)
 - [ ] Ask a question: cited answer; click a citation: passage and context open
 - [ ] Ask something not in the document: refusal with closest passages
 - [ ] Second account: cannot see or open the first account's documents or conversations (404)

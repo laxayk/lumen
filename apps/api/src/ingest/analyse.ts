@@ -178,16 +178,21 @@ export async function analyseDocument(input: {
   }
 }
 
-/** Values for the `documents` columns summary / suggested_questions / injection_flags. */
+/**
+ * Values for the `documents` columns summary / suggested_questions / injection_flags.
+ * A failed analysis (summary === null) leaves summary and suggested_questions OUT, so an existing good
+ * summary survives a failed retry; only the injection scan result (which never needs the LLM) is refreshed.
+ */
 export function toDocumentColumns(r: AnalysisResult): {
-  summary: string | null;
-  suggestedQuestions: string[] | null;
+  summary?: string;
+  suggestedQuestions?: string[];
   injectionFlags: InjectionFinding[];
 } {
+  if (r.summary === null) return { injectionFlags: r.injectionFindings };
   const topics = r.topics.length ? `\n\nMain topics: ${r.topics.join('; ')}` : '';
   return {
-    summary: r.summary === null ? null : `${r.summary}${topics}`,
-    suggestedQuestions: r.summary === null ? null : r.suggestedQuestions,
+    summary: `${r.summary}${topics}`,
+    suggestedQuestions: r.suggestedQuestions,
     injectionFlags: r.injectionFindings
   };
 }

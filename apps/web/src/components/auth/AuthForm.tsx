@@ -34,7 +34,7 @@ const COPY = {
   }
 } as const;
 
-export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
+export function AuthForm({ mode, next, expired }: { mode: Mode; next?: string; expired?: boolean }) {
   const router = useRouter();
   const copy = COPY[mode];
   const ids = { email: useId(), password: useId(), hint: useId() };
@@ -82,6 +82,13 @@ export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
     <form className="form" onSubmit={onSubmit} noValidate aria-labelledby={`${ids.email}-title`}>
       <h2 id={`${ids.email}-title`}>{copy.title}</h2>
       <p style={{ color: 'var(--muted)', marginTop: -6 }}>{copy.sub}</p>
+
+      {expired && !errors.form && (
+        <div className="form-alert" role="status">
+          <Icon name="alert" style={{ marginTop: 2 }} />
+          <span>Your session expired, please log in again.</span>
+        </div>
+      )}
 
       {errors.form && (
         <div className="form-alert" role="alert">
