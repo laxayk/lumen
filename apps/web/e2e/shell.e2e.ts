@@ -48,8 +48,12 @@ test('narrow viewport starts collapsed; clicking a citation reopens with that pa
   await page.goto('/app?demo=1');
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-panel', 'collapsed');
+  await page.getByLabel('Ask a question about your documents').fill('What is the notice period?');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Show source 2' }).first()).toBeVisible();
+  await expect(html).toHaveAttribute('data-panel', 'collapsed');
   await page.getByRole('button', { name: 'Show source 2' }).first().click();
   await expect(html).toHaveAttribute('data-panel', 'open');
-  await expect(page.locator('[data-source-id="s2"]')).toHaveClass(/active/);
-  await expect(page.locator('[data-source-id="s1"]')).toHaveClass(/dim/);
+  await expect(page.locator('[data-source-n="2"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-source-n="1"]')).toHaveClass(/dim/);
 });

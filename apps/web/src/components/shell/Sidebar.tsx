@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import type { Conversation } from '@lumen/shared';
 import { authApi, type User } from '@/lib/api';
 import type { MockDoc } from '@/lib/mock/workspace';
 import { displayNameFromEmail, initialsFromEmail } from '@/lib/validation';
@@ -13,12 +14,22 @@ export function Sidebar({
   user,
   docs,
   activeDocId,
-  onSelectDoc
+  onSelectDoc,
+  conversations,
+  activeConversationId,
+  onOpenConversation,
+  onDeleteConversation,
+  onNewChat
 }: {
   user: User;
   docs: MockDoc[];
   activeDocId: string | null;
   onSelectDoc: (id: string) => void;
+  conversations: Conversation[];
+  activeConversationId: string | null;
+  onOpenConversation: (id: string) => void;
+  onDeleteConversation: (id: string) => void;
+  onNewChat: () => void;
 }) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -37,12 +48,7 @@ export function Sidebar({
   return (
     <aside className="pane sidebar" aria-label="Library">
       <Brand href="/app" />
-      <button
-        type="button"
-        className="btn primary"
-        style={{ justifyContent: 'center' }}
-        onClick={() => router.push('/app')}
-      >
+      <button type="button" className="btn primary" style={{ justifyContent: 'center' }} onClick={onNewChat}>
         <Icon name="plus" /> New chat
         <kbd
           style={{
@@ -68,6 +74,37 @@ export function Sidebar({
         </div>
       </div>
 
+      {conversations.length > 0 && (
+        <>
+          <div className="section-label">
+            <span>Chats</span>
+            <span>{conversations.length}</span>
+          </div>
+          <nav className="convlist" aria-label="Conversations">
+            {conversations.map((c) => (
+              <div key={c.id} className={`conv${c.id === activeConversationId ? ' active' : ''}`}>
+                <button
+                  type="button"
+                  title={c.title}
+                  aria-current={c.id === activeConversationId ? 'page' : undefined}
+                  onClick={() => onOpenConversation(c.id)}
+                >
+                  {c.title}
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="Delete chat"
+                  aria-label={`Delete chat ${c.title}`}
+                  onClick={() => onDeleteConversation(c.id)}
+                >
+                  <Icon name="trash" />
+                </button>
+              </div>
+            ))}
+          </nav>
+        </>
+      )}
       <div className="section-label">
         <span>Library</span>
         <span>{docs.length}</span>

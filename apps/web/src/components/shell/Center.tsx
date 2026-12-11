@@ -1,34 +1,68 @@
 'use client';
+import type { Conversation, Message } from '@lumen/shared';
 import { useRouter } from 'next/navigation';
-import { Fragment } from 'react';
+import type { ChatError } from '@/lib/use-chat';
+import type { MockDoc } from '@/lib/mock/workspace';
 import { setPanel, togglePanel } from '@/lib/panel-store';
-import type { MockMessage } from '@/lib/mock/workspace';
+import { Composer } from '../chat/Composer';
+import { ScopeMenu } from '../chat/ScopeMenu';
+import { Thread, type Lit } from '../chat/Thread';
 import { Icon } from '../Icon';
 import { useHtmlAttr } from '../useHtmlAttr';
 import { Badge } from '../ui';
 
+export type ChatView = {
+  conversation: Conversation | null;
+  messages: Message[];
+  pending: string | null;
+  error: ChatError | null;
+  scope: string[] | null;
+  loading: boolean;
+};
+
 export function Center({
-  demo,
-  title,
-  readyCount,
-  thread,
-  litId,
+  docs,
+  chat,
+  lit,
+  suggestions,
+  onScope,
+  onSend,
+  onRetry,
   onCite,
+  onShowSearched,
+  onSearchOnly,
   onToggleSidebar,
   sidebarOpen
 }: {
-  demo: boolean;
-  title: string;
-  readyCount: number;
-  thread: MockMessage[];
-  litId: string | null;
-  onCite: (id: string) => void;
+  docs: MockDoc[];
+  chat: ChatView;
+  lit: Lit;
+  /** Suggested questions for the single scoped document (from its summary), if any. */
+  suggestions: string[];
+  onScope: (s: string[] | null) => void;
+  onSend: (text: string) => void;
+  onRetry: () => void;
+  onCite: (messageId: string, n: number) => void;
+  onShowSearched: (messageId: string) => void;
+  onSearchOnly: (documentName: string) => void;
   onToggleSidebar: () => void;
   sidebarOpen: boolean;
 }) {
   const panel = useHtmlAttr<'open' | 'collapsed'>('data-panel', 'open');
   const router = useRouter();
-  const hasDocs = demo;
+  const hasDocs = docs.length > 0;
+  const ready = docs.filter((d) => d.status === 'ready');
+  const scoped =
+    chat.scope && chat.scope.length === 1 ? docs.find((d) => d.id === chat.scope?.[0]) : undefined;
+  const scopeNames = (chat.scope ? docs.filter((d) => chat.scope?.includes(d.id)) : ready).map((d) => d.name);
+  const busy = chat.pending !== null;
+  const empty = chat.messages.length === 0 && !busy && !chat.error;
+
+  const stages = [
+    'Searching your documents…',
+    scopeNames.length === 1 ? `Reading ${scopeNames[0]}…` : 'Reading the closest passages…',
+    'Checking quotes…'
+  ];
 
   return (
     <main className="pane center" id="main">
@@ -43,12 +77,10 @@ export function Center({
         >
           <Icon name="menu" />
         </button>
-        <h1>{title}</h1>
-        <span className="scope">
-          <Icon name="layers" />
-          {hasDocs ? `All documents · ${readyCount} ready` : 'No documents yet'}
-          <Icon name="down" style={{ color: 'var(--faint)' }} />
-        </span>
+        <h1 className="truncate" style={{ maxWidth: 260 }}>
+          {chat.conversation?.title ?? 'New chat'}
+        </h1>
+        <ScopeMenu variant="chip" scope={chat.scope} docs={docs} onChange={onScope} disabled={busy} />
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
           <Badge icon="lock">Only you can see this</Badge>
           <button
@@ -69,81 +101,40 @@ export function Center({
         </span>
       </div>
 
-      {hasDocs ? (
-        <div className="chat">
-          <div className="thread">
-            {thread.map((m, i) =>
-              m.kind === 'user' ? (
-                <div key={i} className="msg-user">
-                  {m.text}
-                </div>
-              ) : (
-                <div key={i} className="answer">
-                  <div className="head">
-                    <span className="dot" />
-                    GROUNDED ANSWER
-                  </div>
-                  {m.paras.map((p, j) => (
-                    <p key={j} style={p.muted ? { color: 'var(--muted)', fontSize: 13 } : undefined}>
-                      {p.segs.map((s, k) =>
-                        s.t === 'b' ? (
-                          <b key={k}>{s.v}</b>
-                        ) : s.t === 'cite' ? (
-                          <button
-                            key={k}
-                            type="button"
-                            className={`cite${litId === s.src ? ' on' : ''}`}
-                            aria-label={`Show source ${s.src.replace('s', '')}`}
-                            onClick={() => onCite(s.src)}
-                          >
-                            {s.src.replace('s', '')}
-                          </button>
-                        ) : (
-                          <Fragment key={k}>{s.v}</Fragment>
-                        )
-                      )}
-                    </p>
-                  ))}
-                  {m.table && (
-                    <div className="tablewrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            {m.table.head.map((h, c) => (
-                              <th key={h} className={c > 0 ? 'num' : undefined}>
-                                {h}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {m.table.rows.map((r, ri) => (
-                            <tr key={ri} className={ri === m.table?.highlight ? 'hl' : undefined}>
-                              {r.map((cell, c) => (
-                                <td key={c} className={c > 0 ? 'num' : undefined}>
-                                  {cell}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                  {m.caveat && (
-                    <div className="caveat">
-                      <Icon name="info" />
-                      <span>{m.caveat}</span>
-                    </div>
-                  )}
-                  <div className="foot">
-                    <Badge tone="good" icon="shield">
-                      Quotes verified
-                    </Badge>
-                    <span>{m.foot}</span>
-                  </div>
-                </div>
-              )
+      {!empty ? (
+        <Thread
+          messages={chat.messages}
+          pending={chat.pending}
+          error={chat.error}
+          stages={stages}
+          lit={lit}
+          scopeNames={`Searched: ${scopeNames.join(', ')}`}
+          onCite={onCite}
+          onAsk={onSend}
+          onShowSearched={onShowSearched}
+          onSearchOnly={onSearchOnly}
+          onRetry={onRetry}
+        />
+      ) : hasDocs ? (
+        <div className="empty">
+          <div>
+            <div className="orb-wrap">
+              <div className="orb" />
+            </div>
+            <h2>{scoped ? `Ask about ${scoped.name}` : 'Ask your documents'}</h2>
+            <p>
+              {scoped
+                ? `Lumen will answer only from ${scoped.name} and show the passage behind each answer.`
+                : 'Lumen answers only from your documents and shows the passage behind each answer.'}
+            </p>
+            {suggestions.length > 0 && (
+              <div className="sugg" style={{ justifyContent: 'center' }}>
+                {suggestions.slice(0, 3).map((q) => (
+                  <button key={q} type="button" onClick={() => onSend(q)}>
+                    {q}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -159,7 +150,7 @@ export function Center({
               with the proof.
             </p>
             <div className="sugg" style={{ justifyContent: 'center' }}>
-              {/* Upload arrives in a later ticket; the sample button loads the mock layer. */}
+              {/* Upload arrives with the library ticket; the sample button loads the mock layer. */}
               <button type="button" aria-disabled="true" title="Uploading arrives in an upcoming update">
                 Upload a PDF
               </button>
@@ -174,33 +165,21 @@ export function Center({
         </div>
       )}
 
-      <div className="composer-wrap">
-        <div className="composer">
-          <label htmlFor="composer-input" className="sr-only-label">
-            Ask a question about your documents
-          </label>
-          <textarea
-            id="composer-input"
-            placeholder={hasDocs ? 'Ask anything about your documents…' : 'Add a document to start asking…'}
-            rows={1}
-            disabled={!hasDocs}
-          />
-          <button type="button" className="btn ghost sm" disabled={!hasDocs}>
-            <Icon name="layers" />
-            All documents
-          </button>
-          {/* Sending is wired in the chat ticket. */}
-          <button type="button" className="send" aria-label="Send" disabled>
-            <Icon name="send" />
-          </button>
-        </div>
-        <div className="composer-hint">
-          <span>Answers come only from your documents, with sources.</span>
-          <span>
-            <kbd>↵</kbd> send · <kbd>⇧↵</kbd> newline
-          </span>
-        </div>
-      </div>
+      <Composer
+        enabled={hasDocs}
+        busy={busy}
+        placeholder={
+          !hasDocs
+            ? 'Add a document to start asking…'
+            : scoped
+              ? `Ask about ${scoped.name}…`
+              : 'Ask anything about your documents…'
+        }
+        scope={chat.scope}
+        docs={docs}
+        onScope={onScope}
+        onSend={onSend}
+      />
     </main>
   );
 }

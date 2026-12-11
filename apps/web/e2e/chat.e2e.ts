@@ -1,0 +1,145 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+async function start(page: Page) {
+  await page.goto('/signup');
+  await page.getByLabel('Email').fill(`chat${Date.now()}${Math.floor(Math.random() * 1000)}@example.com`);
+  await page.getByLabel('Password').fill('correct horse battery');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/\/app/);
+  await page.goto('/app?demo=1');
+  await expect(page.getByLabel('Ask a question about your documents')).toBeEnabled();
+}
+const composer = (page: Page) => page.getByLabel('Ask a question about your documents');
+async function ask(page: Page, q: string) {
+  await composer(page).fill(q);
+  await composer(page).press('Enter');
+}
+
+test('grounded answer: thinking state, composer disabled while waiting, citations light their passage', async ({
+  page
+}) => {
+  await start(page);
+  await ask(page, 'slow: what is the notice period?');
+  await expect(page.getByRole('status')).toContainText('Searching your documents');
+  await expect(composer(page)).toBeDisabled();
+  const card = page.getByRole('article', { name: 'Grounded answer' });
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("60 days' written notice");
+  await expect(card.getByText('Quotes verified')).toBeVisible();
+  await expect(composer(page)).toBeEnabled();
+
+  await card.getByRole('button', { name: 'Show source 2' }).first().click();
+  await expect(page.locator('[data-source-n="2"]')).toHaveClass(/active/);
+  await expect(page.locator('[data-source-n="1"]')).toHaveClass(/dim/);
+  await expect(page.locator('[data-source-n="2"] mark')).toContainText('fourteen (14) days');
+});
+
+test('Enter sends, Shift+Enter inserts a newline', async ({ page }) => {
+  await start(page);
+  await composer(page).fill('line one');
+  await composer(page).press('Shift+Enter');
+  await composer(page).type('line two');
+  await expect(composer(page)).toHaveValue('line one\nline two');
+  await expect(page.locator('.msg-user')).toHaveCount(0);
+  await composer(page).press('Enter');
+  await expect(page.locator('.msg-user')).toContainText('line one');
+});
+
+test('table answer renders as a table with the aggregation caveat', async ({ page }) => {
+  await start(page);
+  await ask(page, 'Revenue by region for Q3?');
+  const table = page.getByRole('region', { name: 'Table from your documents' });
+  await expect(table.getByRole('cell', { name: '$31.7M' })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: 'Region' })).toBeVisible();
+  await expect(page.getByRole('note')).toContainText('Totals are not calculated here');
+});
+
+test('refusal is a cool designed state with "what I searched"', async ({ page }) => {
+  await start(page);
+  await ask(page, "What's the CEO's salary?");
+  const card = page.getByRole('article', { name: 'Not found in your documents' });
+  await expect(card).toContainText("I couldn't find this in your documents");
+  await expect(page.getByText('GROUNDED ANSWER')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Show what I searched' }).click();
+  await expect(page.getByText('Closest passages', { exact: true })).toBeVisible();
+  await expect(page.getByText('relevance 0.31')).toBeVisible();
+  await expect(page.getByText('needs 0.55 to answer')).toBeVisible();
+});
+
+test('rate limit shows a retry time, then retry works', async ({ page }) => {
+  await start(page);
+  await ask(page, 'ratelimit please');
+  const alert = page.getByRole('alert', { name: 'Rate limited' });
+  await expect(alert).toContainText('Try again in');
+  const retry = alert.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeDisabled();
+  await expect(retry).toBeEnabled({ timeout: 8000 });
+  await retry.click();
+  await expect(page.getByRole('article', { name: 'Not found in your documents' })).toBeVisible();
+  await expect(page.locator('.msg-user')).toHaveCount(1);
+});
+
+test('server error shows an error card that can be retried', async ({ page }) => {
+  await start(page);
+  await ask(page, 'boom');
+  await expect(page.getByRole('alert', { name: 'Error' })).toContainText('Something went wrong');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeEnabled();
+});
+
+test('XSS: HTML in an answer is shown as text, never executed', async ({ page }) => {
+  await start(page);
+  await ask(page, 'xss test');
+  const card = page.getByRole('article', { name: 'Grounded answer' });
+  await expect(card).toContainText('<img src=x onerror="window.__xss=1">');
+  await expect(card).toContainText('<script>window.__xss=1</script>');
+  await expect(card.locator('img, script')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+});
+
+test('conversations: listed, restored after reload, deletable', async ({ page }) => {
+  await start(page);
+  await ask(page, 'What is the notice period?');
+  await expect(page.getByRole('article', { name: 'Grounded answer' })).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Conversations' });
+  await expect(nav.getByRole('button', { name: 'What is the notice period?', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('article', { name: 'Grounded answer' })).toBeVisible();
+  await page.getByRole('button', { name: /^Delete chat/ }).click();
+  await expect(page.getByRole('navigation', { name: 'Conversations' })).toHaveCount(0);
+  await expect(page.getByRole('article', { name: 'Grounded answer' })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/c=/);
+});
+
+test('removed answers are labelled and keep no citations', async ({ page }) => {
+  await start(page);
+  await ask(page, 'What is the notice period?');
+  await expect(page.getByRole('article', { name: 'Grounded answer' })).toBeVisible();
+  expect((await page.request.post('/api/_test/remove-answers')).status()).toBe(204);
+  await page.reload();
+  await expect(page.getByRole('article', { name: 'Answer removed' })).toContainText('deleted');
+  await expect(page.getByRole('button', { name: /Show source/ })).toHaveCount(0);
+});
+
+test('View in context expands and collapses with the quote marked', async ({ page }) => {
+  await start(page);
+  await ask(page, 'What is the notice period?');
+  await page.getByRole('button', { name: 'Show source 1' }).first().click();
+  const card = page.locator('[data-source-n="1"]');
+  await card.getByRole('button', { name: 'View in context' }).click();
+  await expect(card.getByTestId('context')).toContainText('9.1 This Agreement may be ended');
+  await expect(card.getByTestId('context').locator('mark')).toContainText('sixty (60) days');
+  await card.getByRole('button', { name: 'Hide context' }).click();
+  await expect(card.getByTestId('context')).toHaveCount(0);
+});
+
+test('scope selector narrows the search to one document', async ({ page }) => {
+  await start(page);
+  await page
+    .getByRole('button', { name: /Search scope: All documents/ })
+    .first()
+    .click();
+  await page.getByRole('checkbox', { name: 'Q3_Financial_Report.pdf' }).click();
+  await expect(page.getByRole('button', { name: /Search scope: Q3_Financial_Report.pdf/ })).toBeVisible();
+});
