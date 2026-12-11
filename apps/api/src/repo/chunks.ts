@@ -4,7 +4,7 @@ import { notFound } from '../http';
 import { chunks, documents } from '../db/schema';
 
 export type ChunkRow = Omit<typeof chunks.$inferSelect, 'tsv' | 'embedding'>;
-export type ChunkHit = ChunkRow & { score: number };
+export type ChunkHit = ChunkRow & { score: number; documentName: string; documentVersion: number };
 
 export type NewChunk = {
   position: number;
@@ -28,6 +28,8 @@ const cols = {
   kind: chunks.kind,
   content: chunks.content
 };
+
+const docCols = { documentName: documents.name, documentVersion: documents.version };
 
 /** Split free text into safe tokens (letters/digits of any script) for an OR tsquery. */
 export function toOrTsQuery(text: string): string | null {
@@ -109,22 +111,44 @@ export function chunksRepo(db: Db) {
         .returning({ id: chunks.id });
       return rows.length;
     },
-    /** Cosine similarity (1 = identical) over the user's current chunks only. */
+    /**
+     * Cosine similarity (1 = identical) over the user's current chunks only.
+     * Runs with pgvector iterative scans so the user/current filter cannot starve the HNSW
+     * result list when other users hold most of the nearest vectors.
+     */
     async searchVector(userId: string, embedding: number[], opts: SearchOptions = {}): Promise<ChunkHit[]> {
       const vec = JSON.stringify(embedding);
       const score = sql<number>`1 - (${chunks.embedding} <=> ${vec}::vector)`;
-      return db
-        .select({ ...cols, score })
-        .from(chunks)
-        .where(
-          and(
-            eq(chunks.userId, userId),
-            eq(chunks.isCurrent, true),
-            opts.documentIds ? inArray(chunks.documentId, opts.documentIds) : undefined
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('hnsw.iterative_scan', 'strict_order', true)`);
+        return tx
+          .select({ ...cols, score, ...docCols })
+          .from(chunks)
+          .innerJoin(documents, and(eq(documents.id, chunks.documentId), eq(documents.userId, userId)))
+          .where(
+            and(
+              eq(chunks.userId, userId),
+              eq(chunks.isCurrent, true),
+              opts.documentIds ? inArray(chunks.documentId, opts.documentIds) : undefined
+            )
           )
-        )
-        .orderBy(sql`${chunks.embedding} <=> ${vec}::vector`)
-        .limit(opts.limit ?? 20);
+          .orderBy(sql`${chunks.embedding} <=> ${vec}::vector`)
+          .limit(opts.limit ?? 20);
+      });
+    },
+    /** Raw cosine similarity of the query vector against specific chunks (the user's current ones only). */
+    async cosineScores(
+      userId: string,
+      embedding: number[],
+      chunkIds: string[]
+    ): Promise<Map<string, number>> {
+      if (chunkIds.length === 0) return new Map();
+      const vec = JSON.stringify(embedding);
+      const rows = await db
+        .select({ id: chunks.id, score: sql<number>`1 - (${chunks.embedding} <=> ${vec}::vector)` })
+        .from(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.isCurrent, true), inArray(chunks.id, chunkIds)));
+      return new Map(rows.map((r) => [r.id, Number(r.score)]));
     },
     /** Keyword search (OR of the query's words) over the user's current chunks only. */
     async searchText(userId: string, query: string, opts: SearchOptions = {}): Promise<ChunkHit[]> {
@@ -133,8 +157,9 @@ export function chunksRepo(db: Db) {
       const tsq = sql`to_tsquery('simple', ${q})`;
       const score = sql<number>`ts_rank_cd(${chunks.tsv}, ${tsq})`;
       return db
-        .select({ ...cols, score })
+        .select({ ...cols, score, ...docCols })
         .from(chunks)
+        .innerJoin(documents, and(eq(documents.id, chunks.documentId), eq(documents.userId, userId)))
         .where(
           and(
             eq(chunks.userId, userId),
