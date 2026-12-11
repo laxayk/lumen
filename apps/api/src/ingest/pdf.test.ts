@@ -94,4 +94,53 @@ describe('parsePdf', () => {
     expect(bad.message).toMatch(/3 of 10 pages/);
     expect((await parsePdf(load('normal-40.pdf'))).emptyPages).toBeUndefined();
   });
+
+  it('drops rotated text and flags the page; /Rotate pages with horizontal view text are kept', async () => {
+    const { PDFDocument, StandardFonts, degrees } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const p1 = doc.addPage([595, 842]);
+    p1.drawText('Normal horizontal sentence that must survive the rotation filter.', {
+      x: 50,
+      y: 780,
+      size: 11,
+      font
+    });
+    for (let i = 0; i < 4; i++) {
+      p1.drawText(`rotated${i} words`, { x: 40, y: 300 + i * 90, size: 11, font, rotate: degrees(90) });
+    }
+    // page rotated by /Rotate 90 with text drawn rotated so it reads horizontally in the view
+    const p2 = doc.addPage([595, 842]);
+    p2.setRotation(degrees(90));
+    p2.drawText('Landscape page text that reads horizontally in the view.', {
+      x: 100,
+      y: 100,
+      size: 11,
+      font,
+      rotate: degrees(90)
+    });
+    const parsed = await parsePdf(new Uint8Array(await doc.save()));
+    const t1 = parsed.pages[0]!.blocks.map((b) => b.text).join('\n');
+    expect(t1).toContain('Normal horizontal sentence');
+    expect(t1).not.toContain('rotated');
+    expect(parsed.lowConfidencePages).toEqual([1]);
+    expect(parsed.pages[1]!.blocks.map((b) => b.text).join('\n')).toContain('Landscape page text');
+  });
+
+  it('a document that is entirely rotated text is rejected with a clear message', async () => {
+    const { PDFDocument, StandardFonts, degrees } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const p = doc.addPage([595, 842]);
+    for (let i = 0; i < 5; i++)
+      p.drawText(`sideways line number ${i}`, {
+        x: 60 + i * 20,
+        y: 200,
+        size: 11,
+        font,
+        rotate: degrees(90)
+      });
+    const e = (await parsePdf(new Uint8Array(await doc.save())).catch((x: unknown) => x)) as IngestError;
+    expect(e.code).toBe('unsupported');
+  });
 });
