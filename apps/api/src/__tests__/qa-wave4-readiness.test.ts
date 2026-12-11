@@ -17,7 +17,7 @@ const llm = {
     if (mode === 'rate') throw new GroqRateLimitedError(30);
     return {
       content: JSON.stringify({
-        summary: 'A good summary.',
+        summary: 'A good summary of the fee terms.',
         topics: ['a', 'b', 'c'],
         questions: ['Q1?', 'Q2?']
       }),
@@ -37,7 +37,7 @@ afterAll(async () => {
 describe('QA wave 4 readiness', () => {
   // F-summary-retry: POST /documents/:id/summary/retry overwrites an existing good summary with null
   // when the provider is rate limited at retry time (toDocumentColumns(result) with summary === null).
-  it.fails('a failed summary retry keeps the existing good summary and suggested questions', async () => {
+  it('a failed summary retry keeps the existing good summary and suggested questions', async () => {
     const guards = createGuards({ ...DEFAULT_LIMITS, chatPerMin: 1000 });
     const analyse = createAnalyser(llm, guards.budget);
     const worker = new IngestionWorker({
