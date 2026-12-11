@@ -300,6 +300,21 @@ describe('POST /conversations/:id/messages', () => {
     expect(agg.body.assistantMessage.content).not.toContain('Note: this is based only');
   });
 
+  it('chit-chat ("hi", "ok thanks") is refused before retrieval: no LLM call, no embedding', async () => {
+    const a = app();
+    const id = await newConv('A', a);
+    const llmBefore = llmCalls.length;
+    const embedBefore = embedded.length;
+    for (const q of ['hi', 'ok thanks', '?']) {
+      const r = await ask(a, id, q);
+      expect(r.status).toBe(200);
+      expect(r.body.assistantMessage).toMatchObject({ status: 'refused' });
+      expect(r.body.assistantMessage.refusal.reason).toBe('no_relevant_passages');
+    }
+    expect(llmCalls.length).toBe(llmBefore);
+    expect(embedded.length).toBe(embedBefore);
+  });
+
   it('tables keep working: a table chunk is cited with its rows as the passage', async () => {
     const a = app();
     const res = await ask(a, await newConv('A', a), 'revenue by region');

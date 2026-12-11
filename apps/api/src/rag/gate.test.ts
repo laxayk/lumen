@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_GATE_CONFIG, relevanceGate } from './gate.js';
+import { DEFAULT_GATE_CONFIG, isTooShortQuestion, relevanceGate } from './gate.js';
 import type { RetrievedChunk } from './types.js';
 
 const mk = (id: string, cosine?: number, keywordHit?: boolean): RetrievedChunk => ({
@@ -72,5 +72,19 @@ describe('relevanceGate', () => {
     expect(llm).toHaveBeenCalledTimes(0);
     expect(await answer([mk('a', 0.9)])).toBe('answer');
     expect(llm).toHaveBeenCalledTimes(1);
+  });
+
+  it('too-short and chit-chat questions are detected; real short questions are not', () => {
+    for (const q of ['hi', '?', 'ok thanks', 'Thanks!', 'hello', 'a', '  ', 'yes please'])
+      expect(isTooShortQuestion(q), q).toBe(true);
+    for (const q of [
+      'refunds',
+      'What is the notice period?',
+      'Kündigungsfrist?',
+      '会社の期間は？',
+      'FAQ',
+      'hi, what is the refund policy?'
+    ])
+      expect(isTooShortQuestion(q), q).toBe(false);
   });
 });

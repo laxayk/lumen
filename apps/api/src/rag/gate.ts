@@ -11,6 +11,24 @@
  */
 import type { RetrievedChunk } from './types.js';
 
+const SMALLTALK = new Set(
+  `hi hello hey hallo hola bonjour ok okay k thanks thank thx ty you yes no yep nope bye goodbye cheers please sure cool great good morning evening gracias danke merci`.split(
+    ' '
+  )
+);
+
+/**
+ * "hi", "?", "ok thanks": too little to search with. They embed into the relevant cosine band
+ * (0.84-0.88 in QA) and would reach the LLM, so they are refused before retrieval.
+ * Single real words ("refunds") are allowed.
+ */
+export function isTooShortQuestion(question: string): boolean {
+  const words = question.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const chars = words.reduce((n, w) => n + w.length, 0);
+  if (chars < 3) return true;
+  return words.every((w) => SMALLTALK.has(w));
+}
+
 export interface GateConfig {
   /** T1: best raw cosine needed to pass without a keyword hit. */
   minCosine: number;
