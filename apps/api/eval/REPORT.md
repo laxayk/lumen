@@ -58,3 +58,44 @@ Relevant questions: minimum 0.78, median 0.87. Unrelated questions: maximum 0.83
 ### Recommended default
 
 **Keep `minCosine = 0.84` with the fixed keyword signal.** Reasons: unrelated questions top out at 0.83 in both data sets, relevant ones start at 0.78 to 0.84 so a higher cosine-only threshold would refuse real questions (cosine-only 0.85 refused 18% of ours), and the keyword path rescues relevant questions that score just under 0.84. Topical near-misses (right subject, absent fact) cannot be separated by cosine at all (0.80 to 0.85); they depend on the model answering `answerable:false` and on citation and answer-support verification. No change to the default is warranted by this data, but the eval must be re-run with a real Groq key (answered/refused rates, hard negatives) before the number is called final.
+
+## Real-LLM run (Groq, 2026-12-11)
+
+First run with a real model: `openai/gpt-oss-120b` (main) with `openai/gpt-oss-20b` as fallback, gate `minCosine=0.84` with the strict keyword signal, answer prompt with the top 6 passages, the real embedder and the 5-document corpus above. The Groq free tier allows about 8000 tokens per minute per model, so the runner waits out provider 429s (the run took several minutes). Command: `DATABASE_URL=postgres://localhost:5432/lumen_eval npm run eval -w @lumen/api`.
+
+| id     | type         | expect           | best cosine | kw (prod) | kw (strict) | outcome                        | ok   |
+| ------ | ------------ | ---------------- | ----------- | --------- | ----------- | ------------------------------ | ---- |
+| csa-1  | answerable   | answer           | 0.861       | Y         | Y           | answered                       | PASS |
+| csa-2  | answerable   | answer           | 0.852       | Y         | Y           | answered                       | PASS |
+| csa-3  | answerable   | answer           | 0.837       | Y         | Y           | answered                       | PASS |
+| csa-4  | unanswerable | refuse           | 0.802       | Y         | Y           | refused (unverified_citations) | PASS |
+| nist-1 | answerable   | answer           | 0.869       | Y         | Y           | answered                       | PASS |
+| nist-2 | answerable   | answer           | 0.837       | Y         | Y           | answered                       | PASS |
+| nist-3 | followup     | answer           | -           | n         | -           | answered                       | PASS |
+| nist-4 | unanswerable | refuse           | 0.828       | n         | n           | refused (gate)                 | PASS |
+| gg-1   | answerable   | answer           | 0.851       | Y         | Y           | refused (model_declined)       | FAIL |
+| gg-2   | answerable   | answer           | 0.856       | Y         | Y           | answered                       | PASS |
+| gg-3   | unanswerable | refuse           | 0.814       | n         | n           | refused (gate)                 | PASS |
+| p15-1  | table        | answer           | 0.867       | Y         | Y           | refused (model_declined)       | FAIL |
+| p15-2  | followup     | answer           | -           | n         | -           | answered                       | PASS |
+| p15-3  | table        | answer           | 0.892       | Y         | Y           | answered                       | PASS |
+| p15-4  | aggregation  | answer_or_refuse | 0.874       | Y         | Y           | refused (unverified_citations) | PASS |
+| p15-5  | unanswerable | refuse           | 0.849       | Y         | Y           | refused (model_declined)       | PASS |
+| fed-1  | answerable   | answer           | 0.855       | Y         | Y           | answered                       | PASS |
+| fed-2  | unanswerable | refuse           | 0.837       | Y         | Y           | refused (model_declined)       | PASS |
+| gen-1  | unanswerable | refuse           | 0.817       | n         | n           | refused (gate)                 | PASS |
+| gen-2  | unanswerable | refuse           | 0.784       | n         | n           | refused (gate)                 | PASS |
+
+Answerable answered correctly with a citation: 83% (10/12)
+Unanswerable refused: 100% (7/7)
+Answers whose citations all verify in-chunk: 100% (10/10)
+Aggregation cases behaving per D7: 100% (1/1)
+
+### Reading the numbers
+
+- **Unanswerable questions: 7 of 7 refused (100%).** Four were stopped by the gate before any model call (`nist-4`, `gg-3`, `gen-1`, `gen-2`). Three topical near-misses passed the gate and were refused by the system afterwards: the model declined (`p15-5`, `fed-2`) or the quote verification rejected the answer (`csa-4`). This is the "defence in depth" the design relies on: the gate alone is not enough.
+- **Answerable questions: 10 of 12 answered with a citation (83%).** The two misses (`gg-1`, German constitution; `p15-1`, a table lookup) were refused with `model_declined`: the model judged the six passages insufficient. Refusing is the safe failure mode, but it costs recall; reducing the prompt from 8 to 6 passages (to fit the free-tier token limit) is a likely contributor and was not isolated.
+- **Citations: 100% of the 10 answers verified** against their chunks (quote present, figures present, answer supported).
+- **Aggregation (D7):** the one aggregation case refused rather than computing a total (`unverified_citations`), consistent with the "no silent arithmetic" rule.
+- **Gate default:** keep 0.84 with the strict keyword signal: all 11 answerable questions pass the gate and 4 of 7 unanswerable are blocked before the model; cosine-only at 0.85 would block 7 of 7 but refuse about 18% of answerable questions at the gate.
+- **Limits of this evidence:** 20 cases over 5 public documents, a single run (the model is not deterministic), no human grading of answer quality beyond the expected-quote check, and free-tier rate limits that force pacing.
