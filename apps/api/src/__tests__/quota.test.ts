@@ -149,6 +149,25 @@ describe('global backstop', () => {
   });
 });
 
+describe('global byte cap', () => {
+  it('503 service_busy when stored bytes would exceed MAX_TOTAL_BYTES; a replace only counts the growth', async () => {
+    await clearAll();
+    const live = await t.repos.documents.liveBytesAll();
+    const { app, worker } = build({ maxTotalBytes: live + 20 });
+    const ok = await up(app, 'A', '0123456789', 'q-cap.txt'); // 10 bytes fit
+    expect(ok.status).toBe(202);
+    await worker.idle();
+    const big = await up(app, 'B', 'x'.repeat(30), 'q-cap-big.txt');
+    expect(big.status).toBe(503);
+    expect(big.body.error).toMatchObject({ code: 'service_busy' });
+    // replacing the 10-byte file with an 18-byte one grows the total by 8 (cap allows 20)
+    const rep = await up(app, 'A', 'y'.repeat(18), 'q-cap.txt', `/documents/${ok.body.id}/replace`);
+    expect(rep.status).toBe(202);
+    await worker.idle();
+    expect((await t.asUserA(request(app).get('/documents'))).status).toBe(200);
+  });
+});
+
 describe('library list carries card facts', () => {
   it('tablesDetected, injectionCount and hasSummary come with GET /documents and /documents/:id', async () => {
     await clearAll();

@@ -27,13 +27,19 @@ const baseSchema = z.object({
   EMBED_BATCH: z.coerce.number().int().min(1).max(32).default(8),
   /** Wall-clock limit for parsing one document (and for its summary), in milliseconds. */
   INGEST_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
-  MAX_DOCS_PER_USER: z.coerce.number().int().min(1).default(50),
-  /** Stored bytes per user (current + in-flight documents), default 200 MB. */
+  MAX_DOCS_PER_USER: z.coerce.number().int().min(1).default(30),
+  /** Stored bytes per user (current + in-flight documents), default 100 MB. */
   MAX_BYTES_PER_USER: z.coerce
     .number()
     .int()
     .min(1)
-    .default(200 * 1024 * 1024),
+    .default(100 * 1024 * 1024),
+  /** Stored bytes across all users (files live in the database), default 300 MB. */
+  MAX_TOTAL_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(300 * 1024 * 1024),
   /** Backstop on live documents across all users. */
   MAX_TOTAL_DOCS: z.coerce.number().int().min(1).default(2000),
   INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),

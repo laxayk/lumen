@@ -34,7 +34,8 @@ function main(): void {
     quota: {
       maxDocsPerUser: env.MAX_DOCS_PER_USER,
       maxBytesPerUser: env.MAX_BYTES_PER_USER,
-      maxTotalDocs: env.MAX_TOTAL_DOCS
+      maxTotalDocs: env.MAX_TOTAL_DOCS,
+      maxTotalBytes: env.MAX_TOTAL_BYTES
     }
   });
   // Without GROQ_API_KEY chat answers 503 llm_not_configured (uploads and the library still work).

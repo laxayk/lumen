@@ -124,7 +124,7 @@ Uploading a file whose name already exists returns `409 replace_required`. The c
 
 ### Cost guards
 
-Free-tier quotas are protected by per-IP and per-user per-minute limits, per-user and global daily caps on LLM calls (UTC day), and a circuit breaker that opens when the provider reports 429. All are configurable (`RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL`). Counters are in memory (single process); a restart only resets them. Blocked requests return `{error:{code,message,retryAfterSeconds}}` and make no LLM call; uploads and browsing keep working.
+Free-tier quotas are protected by per-IP and per-user per-minute limits, per-user and global daily caps on LLM calls (UTC day), and a circuit breaker that opens when the provider reports 429. All are configurable (`RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL`). Storage is capped too: per user 30 documents / 100 MB (`MAX_DOCS_PER_USER`, `MAX_BYTES_PER_USER`, `413 quota_exceeded`) and globally 2000 documents / 300 MB (`MAX_TOTAL_DOCS`, `MAX_TOTAL_BYTES`, `503 service_busy`), because files are stored in the free database. Counters are in memory (single process); a restart only resets them. Blocked requests return `{error:{code,message,retryAfterSeconds}}` and make no LLM call; uploads and browsing keep working.
 
 ### Refuse rather than guess (D1, D2, D9): how the pipeline behaves
 

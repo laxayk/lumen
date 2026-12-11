@@ -116,6 +116,14 @@ export function documentsRepo(db: Db) {
         .where(sql`(${documents.isCurrent} or ${documents.status} = 'processing')`);
       return row?.n ?? 0;
     },
+    /** System-level backstop (all users): stored bytes of current or in-flight documents (free DB size). */
+    async liveBytesAll(): Promise<number> {
+      const [row] = await db
+        .select({ bytes: sql<number>`coalesce(sum(${documents.size}), 0)::float8` })
+        .from(documents)
+        .where(sql`(${documents.isCurrent} or ${documents.status} = 'processing')`);
+      return Number(row?.bytes ?? 0);
+    },
     async findBySha256(userId: string, sha256: string): Promise<DocumentMeta | undefined> {
       const [row] = await db
         .select(metaColumns)
