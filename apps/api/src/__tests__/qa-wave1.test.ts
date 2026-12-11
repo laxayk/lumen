@@ -77,7 +77,8 @@ describe('QA wave 1: table extraction', () => {
       for (let i = 1; i <= 300; i++) {
         const p = doc.addPage([595, 842]);
         draw(p, `Page ${i} narrative text for the report body. Marker m${i}.`, 50, 800, f);
-        for (let r = 0; r < 20; r++) row(p, f, [`Item ${r}`, String(r), '1.50', String(r)], XS, 760 - r * 14, [1, 2, 3]);
+        for (let r = 0; r < 20; r++)
+          row(p, f, [`Item ${r}`, String(r), '1.50', String(r)], XS, 760 - r * 14, [1, 2, 3]);
       }
     });
     const doc = await parsePdf(pdf);
@@ -114,7 +115,13 @@ describe('QA wave 1: partial scans', () => {
       const img = await doc.embedPng(png);
       doc.addPage([595, 842]).drawImage(img, { x: 0, y: 0, width: 595, height: 842 });
       for (let i = 2; i <= 12; i++) {
-        draw(doc.addPage([595, 842]), `Page ${i}: ordinary prose content continues here for the document.`, 50, 780, f);
+        draw(
+          doc.addPage([595, 842]),
+          `Page ${i}: ordinary prose content continues here for the document.`,
+          50,
+          780,
+          f
+        );
       }
     });
     const parsed = await parsePdf(pdf).catch(() => undefined);
