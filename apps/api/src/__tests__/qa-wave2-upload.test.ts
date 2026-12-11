@@ -248,12 +248,9 @@ describe('FTS / SQL injection', () => {
     expect(tbl[0]!.r).toBe('chunks');
   });
 
-  it(
-    'one huge token (no spaces) returns normally (token length is handled)',
-    async () => {
-      await expect(t.repos.chunks.searchText(t.a.id, 'x'.repeat(5000))).resolves.toBeDefined();
-    }
-  );
+  it('one huge token (no spaces) returns normally (token length is handled)', async () => {
+    await expect(t.repos.chunks.searchText(t.a.id, 'x'.repeat(5000))).resolves.toBeDefined();
+  });
 
   it('searchText survives the many-words case (32 token cap)', async () => {
     await expect(t.repos.chunks.searchText(t.a.id, hostile.at(-1)!)).resolves.toBeDefined();
