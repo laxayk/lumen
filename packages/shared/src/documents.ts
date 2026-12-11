@@ -7,6 +7,15 @@ export const documentStatusSchema = z.enum(['processing', 'ready', 'failed']);
 export type DocumentStatus = z.infer<typeof documentStatusSchema>;
 
 /** A document as returned by GET /documents and GET /documents/:id (never includes file bytes). */
+export const documentProgressSchema = z.object({
+  stage: z.enum(['queued', 'parsing', 'embedding', 'saving']),
+  page: z.number().int().nullable(),
+  totalPages: z.number().int().nullable(),
+  /** e.g. "Embedding page 3 of 12" */
+  label: z.string()
+});
+export type DocumentProgress = z.infer<typeof documentProgressSchema>;
+
 export const documentSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -20,7 +29,9 @@ export const documentSchema = z.object({
   pages: z.number().int().nullable(),
   summary: z.string().nullable(),
   suggestedQuestions: z.array(z.string()).nullable(),
-  createdAt: z.string()
+  createdAt: z.string(),
+  /** Live ingestion progress while status is "processing" (omitted otherwise or after a restart). */
+  progress: documentProgressSchema.nullable().optional()
 });
 export type DocumentDto = z.infer<typeof documentSchema>;
 

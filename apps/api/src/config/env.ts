@@ -13,6 +13,7 @@ const envSchema = z
     GROQ_API_KEY: z.string().optional(),
     GROQ_MODEL_MAIN: z.string().default('llama-3.3-70b-versatile'),
     GROQ_MODEL_FAST: z.string().default('llama-3.1-8b-instant'),
+    INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info')
   })
   .superRefine((env, ctx) => {

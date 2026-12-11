@@ -92,6 +92,16 @@ export function documentsRepo(db: Db) {
         .where(and(eq(documents.userId, userId), eq(documents.status, 'processing')));
     },
     /**
+     * System-level (all users): ids of documents stuck in 'processing'. Used ONLY by the boot-time
+     * recovery in jobs/ to re-queue interrupted ingestions; never reachable from a route.
+     */
+    async listAllProcessing(): Promise<Array<{ id: string; userId: string }>> {
+      return db
+        .select({ id: documents.id, userId: documents.userId })
+        .from(documents)
+        .where(eq(documents.status, 'processing'));
+    },
+    /**
      * Atomic version swap (one transaction): older versions of the same name lose their chunks
      * and file and stop being current; the new version and its chunks become current and ready.
      */

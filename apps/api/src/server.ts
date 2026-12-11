@@ -1,6 +1,8 @@
 import { createApp } from './app';
 import { EnvError, loadEnv } from './config';
 import { createDb, createSql, pingDb } from './db';
+import { embedPassages, loadTokenCounter } from './embed';
+import { IngestionWorker } from './jobs/ingestion-worker';
 import { createLogger } from './logger';
 import { createRepos } from './repo';
 
@@ -17,8 +19,22 @@ function main(): void {
   }
   const logger = createLogger(env.LOG_LEVEL);
   const sql = createSql(env.DATABASE_URL);
-  const app = createApp({ env, logger, checkDb: () => pingDb(sql), repos: createRepos(createDb(sql)) });
-  const server = app.listen(env.PORT, () => logger.info({ port: env.PORT }, 'api listening'));
+  const repos = createRepos(createDb(sql));
+  const worker = new IngestionWorker({
+    repos,
+    logger,
+    embed: (texts) => embedPassages(texts),
+    loadTokenCounter,
+    concurrency: env.INGEST_CONCURRENCY
+  });
+  const app = createApp({ env, logger, checkDb: () => pingDb(sql), repos, ingestion: worker });
+  const server = app.listen(env.PORT, () => {
+    logger.info({ port: env.PORT }, 'api listening');
+    worker
+      .recover()
+      .then((n) => n > 0 && logger.info({ count: n }, 're-queued interrupted ingestions'))
+      .catch((err: unknown) => logger.error({ err }, 'ingestion recovery failed'));
+  });
 
   const shutdown = (): void => {
     server.close(() => {

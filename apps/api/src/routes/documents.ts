@@ -3,14 +3,20 @@ import { Router, type NextFunction, type Request, type RequestHandler, type Resp
 import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import { z } from 'zod';
-import { DOCUMENT_MAX_BYTES, type DocumentDto, type DocumentList, type UploadResponse } from '@lumen/shared';
+import {
+  DOCUMENT_MAX_BYTES,
+  type DocumentDto,
+  type DocumentProgress,
+  type DocumentList,
+  type UploadResponse
+} from '@lumen/shared';
 import type { ResolvedDeps } from '../app';
 import { detectFileType } from '../documents/file-type';
 import { HttpError, badRequest, notFound, sendError } from '../http';
 import { currentUser, requireAuth } from '../middleware/auth';
 import type { DocumentMeta } from '../repo';
 
-export function toDocumentDto(d: DocumentMeta): DocumentDto {
+export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): DocumentDto {
   return {
     id: d.id,
     name: d.name,
@@ -23,7 +29,8 @@ export function toDocumentDto(d: DocumentMeta): DocumentDto {
     pages: d.pages,
     summary: d.summary,
     suggestedQuestions: d.suggestedQuestions,
-    createdAt: d.createdAt.toISOString()
+    createdAt: d.createdAt.toISOString(),
+    progress: d.status === 'processing' ? (progress ?? null) : null
   };
 }
 
@@ -147,7 +154,9 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const all = await repos.documents.list(user.id);
     // Hide superseded versions; keep current, in-flight and failed ones.
     const visible = all.filter((d) => d.isCurrent || d.status !== 'ready');
-    const body: DocumentList = { documents: visible.map(toDocumentDto) };
+    const body: DocumentList = {
+      documents: visible.map((d) => toDocumentDto(d, ingestion.progress?.(user.id, d.id)))
+    };
     res.json(body);
   });
 
@@ -158,7 +167,7 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const id = parsed.data;
     const doc = await repos.documents.get(user.id, id);
     if (!doc) throw notFound('Document not found');
-    res.json(toDocumentDto(doc));
+    res.json(toDocumentDto(doc, ingestion.progress?.(user.id, doc.id)));
   });
 
   return router;

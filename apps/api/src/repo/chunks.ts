@@ -35,21 +35,49 @@ export function toOrTsQuery(text: string): string | null {
   return tokens.length > 0 ? tokens.join(' | ') : null;
 }
 
+const INSERT_BATCH = 200;
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+async function insertBatched(
+  tx: Tx,
+  userId: string,
+  documentId: string,
+  rows: NewChunk[],
+  replace: boolean
+): Promise<number> {
+  const [doc] = await tx
+    .select({ isCurrent: documents.isCurrent })
+    .from(documents)
+    .where(and(eq(documents.userId, userId), eq(documents.id, documentId)))
+    .limit(1);
+  if (!doc) throw notFound('Document not found');
+  if (replace) {
+    await tx.delete(chunks).where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId)));
+  }
+  for (let i = 0; i < rows.length; i += INSERT_BATCH) {
+    await tx
+      .insert(chunks)
+      .values(
+        rows.slice(i, i + INSERT_BATCH).map((r) => ({ ...r, userId, documentId, isCurrent: doc.isCurrent }))
+      );
+  }
+  return rows.length;
+}
+
 export function chunksRepo(db: Db) {
   return {
     /** The document must belong to the user, otherwise nothing is written (404). */
     async insertMany(userId: string, documentId: string, rows: NewChunk[]): Promise<number> {
       if (rows.length === 0) return 0;
-      const [doc] = await db
-        .select({ isCurrent: documents.isCurrent })
-        .from(documents)
-        .where(and(eq(documents.userId, userId), eq(documents.id, documentId)))
-        .limit(1);
-      if (!doc) throw notFound('Document not found');
-      await db
-        .insert(chunks)
-        .values(rows.map((r) => ({ ...r, userId, documentId, isCurrent: doc.isCurrent })));
-      return rows.length;
+      return db.transaction((tx) => insertBatched(tx, userId, documentId, rows, false));
+    },
+    /**
+     * Ingestion write: in ONE transaction remove any earlier chunks of this document (e.g. from an
+     * interrupted run) and insert the new ones. Either all chunks exist afterwards or none changed.
+     */
+    async replaceForDocument(userId: string, documentId: string, rows: NewChunk[]): Promise<number> {
+      return db.transaction((tx) => insertBatched(tx, userId, documentId, rows, true));
     },
     async get(userId: string, id: string): Promise<ChunkRow | undefined> {
       const [row] = await db
