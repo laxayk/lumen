@@ -1,4 +1,6 @@
 import { redirect } from 'next/navigation';
+import { Suspense } from 'react';
+import { AppShell } from '@/components/shell/AppShell';
 import { getCurrentUser } from '@/lib/server-auth';
 
 export const metadata = { title: 'Workspace' };
@@ -8,9 +10,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await getCurrentUser();
   if (!user) redirect('/login');
   return (
-    <main className="landing p-10">
-      <p className="text-muted">Signed in as {user.email}</p>
+    <Suspense fallback={null}>
+      <AppShell user={user} />
       {children}
-    </main>
+    </Suspense>
   );
 }
