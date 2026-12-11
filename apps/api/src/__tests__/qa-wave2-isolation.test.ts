@@ -349,60 +349,75 @@ describe('repo: concurrency and invariants (findings)', () => {
     expect(results.some((r) => r.status === 'rejected')).toBeDefined();
   });
 
-  it.fails(
-    'DEFECT activateVersion on an OLDER version destroys the newer one (rollback leaves zero searchable content)',
-    async () => {
-      const base = { name: 'rollback.txt', mime: 'text/plain', size: 1, file: Buffer.from('r') };
-      const v1 = await t.repos.documents.create(t.a.id, { ...base, sha256: 'rb1', version: 1 });
-      await t.repos.chunks.insertMany(t.a.id, v1.id, [
-        { position: 0, kind: 'text', content: 'rbold', embedding: axisVector(50) }
-      ]);
-      await t.repos.documents.activateVersion(t.a.id, v1.id);
-      const v2 = await t.repos.documents.create(t.a.id, { ...base, sha256: 'rb2', version: 2 });
-      await t.repos.chunks.insertMany(t.a.id, v2.id, [
-        { position: 0, kind: 'text', content: 'rbnew', embedding: axisVector(51) }
-      ]);
-      await t.repos.documents.activateVersion(t.a.id, v2.id);
-      // a stale/duplicate job re-activates v1 (e.g. restart re-queue)
-      await t.repos.documents.activateVersion(t.a.id, v1.id);
-      const total =
-        (await t.repos.chunks.searchText(t.a.id, 'rbold')).length +
-        (await t.repos.chunks.searchText(t.a.id, 'rbnew')).length;
-      expect(total).toBeGreaterThan(0);
-    }
-  );
+  it('activateVersion on an OLDER version destroys the newer one (rollback leaves zero searchable content)', async () => {
+    const base = { name: 'rollback.txt', mime: 'text/plain', size: 1, file: Buffer.from('r') };
+    const v1 = await t.repos.documents.create(t.a.id, { ...base, sha256: 'rb1', version: 1 });
+    await t.repos.chunks.insertMany(t.a.id, v1.id, [
+      { position: 0, kind: 'text', content: 'rbold', embedding: axisVector(50) }
+    ]);
+    await t.repos.documents.activateVersion(t.a.id, v1.id);
+    const v2 = await t.repos.documents.create(t.a.id, { ...base, sha256: 'rb2', version: 2 });
+    await t.repos.chunks.insertMany(t.a.id, v2.id, [
+      { position: 0, kind: 'text', content: 'rbnew', embedding: axisVector(51) }
+    ]);
+    await t.repos.documents.activateVersion(t.a.id, v2.id);
+    // a stale/duplicate job re-activates v1 (e.g. restart re-queue)
+    await t.repos.documents.activateVersion(t.a.id, v1.id);
+    const total =
+      (await t.repos.chunks.searchText(t.a.id, 'rbold')).length +
+      (await t.repos.chunks.searchText(t.a.id, 'rbnew')).length;
+    expect(total).toBeGreaterThan(0);
+  });
 
-  it.fails(
-    'DEFECT citations.addMany accepts a chunkId owned by ANOTHER user (only documentId ownership is checked)',
-    async () => {
-      const [rows] = await Promise.all([t.repos.chunks.listByDocument(t.b.id, t.b.documentId)]);
-      const foreignChunk = rows[0]!.id;
-      await expect(
-        t.repos.citations.addMany(t.a.id, t.a.messageId, [
-          { documentId: t.a.documentId, chunkId: foreignChunk, docName: 'x', docVersion: 1, quote: 'q' }
-        ])
-      ).rejects.toBeInstanceOf(HttpError);
-    }
-  );
+  it('citations.addMany accepts a chunkId owned by ANOTHER user (only documentId ownership is checked)', async () => {
+    const [rows] = await Promise.all([t.repos.chunks.listByDocument(t.b.id, t.b.documentId)]);
+    const foreignChunk = rows[0]!.id;
+    await expect(
+      t.repos.citations.addMany(t.a.id, t.a.messageId, [
+        { documentId: t.a.documentId, chunkId: foreignChunk, docName: 'x', docVersion: 1, quote: 'q' }
+      ])
+    ).rejects.toBeInstanceOf(HttpError);
+  });
 
-  it.fails(
-    'DEFECT conversations.create with a malformed scope id throws a raw Postgres error, not a 404',
-    async () => {
-      await expect(
-        t.repos.conversations.create(t.a.id, { scopeDocumentIds: ['not-a-uuid'] })
-      ).rejects.toBeInstanceOf(HttpError);
-    }
-  );
+  it('conversations.create with a malformed scope id throws a raw Postgres error, not a 404', async () => {
+    await expect(
+      t.repos.conversations.create(t.a.id, { scopeDocumentIds: ['not-a-uuid'] })
+    ).rejects.toBeInstanceOf(HttpError);
+  });
 
-  it('DB does not enforce chunks.user_id = document owner, but repo search now joins documents so a smuggled row is not returned', async () => {
-    // A direct insert with mismatched owners is accepted by the schema: only repo code keeps them aligned.
+  it('DB enforces chunks.user_id = document owner (composite FK): a smuggled row is rejected', async () => {
     const emb = `[${axisVector(60).join(',')}]`;
-    await t.h.sql`insert into chunks (document_id, user_id, is_current, content, embedding)
-      values (${t.a.documentId}, ${t.b.id}, true, 'smuggled', ${emb}::vector)`;
-    const hits = await t.repos.chunks.searchText(t.b.id, 'smuggled');
-    // the schema still accepts the mismatched row (no composite FK), but searchText joins documents by owner (LUM-017)
-    expect(hits.length).toBe(0);
-    await t.h.sql`delete from chunks where content = 'smuggled'`;
+    await expect(
+      t.h.sql`insert into chunks (document_id, user_id, is_current, content, embedding)
+        values (${t.a.documentId}, ${t.b.id}, true, 'smuggled', ${emb}::vector)`
+    ).rejects.toThrow(/foreign key|violates/i);
+    expect((await t.repos.chunks.searchText(t.b.id, 'smuggled')).length).toBe(0);
+  });
+
+  it('DB enforces owner consistency for messages and citations too, and one current doc per name', async () => {
+    await expect(
+      t.h.sql`insert into messages (conversation_id, user_id, role, content)
+        values (${t.a.conversationId}, ${t.b.id}, 'user', 'x')`
+    ).rejects.toThrow(/foreign key|violates/i);
+    await expect(
+      t.h.sql`insert into message_citations (message_id, user_id, document_id, doc_name, doc_version, quote)
+        values (${t.a.messageId}, ${t.b.id}, ${t.a.documentId}, 'x', 1, 'q')`
+    ).rejects.toThrow(/foreign key|violates/i);
+    await expect(
+      t.h
+        .sql`update documents set is_current = true where user_id = ${t.a.id} and name = 'a-report.pdf' and id <> ${t.a.documentId}`
+    ).resolves.toBeDefined(); // no other row with that name: nothing to violate
+    const dup = await t.repos.documents.create(t.a.id, {
+      name: 'a-report.pdf',
+      sha256: 'dupcur',
+      mime: 'application/pdf',
+      size: 1,
+      file: Buffer.from('x'),
+      version: 9
+    });
+    await expect(t.h.sql`update documents set is_current = true where id = ${dup.id}`).rejects.toThrow(
+      /unique|duplicate/i
+    );
   });
 
   it('is_current defaults to false for documents and chunks (nothing answers before activation)', async () => {

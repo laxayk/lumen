@@ -25,3 +25,7 @@ Uploading a file whose name already exists returns `409 replace_required`. The c
 ## Decision note: cost guards
 
 Free-tier quotas are protected by per-IP and per-user per-minute limits, per-user and global daily caps on LLM calls (UTC day), and a circuit breaker that opens when the provider reports 429. All are configurable (`RATE_UPLOAD_PER_MIN`, `RATE_CHAT_PER_MIN`, `RATE_IP_PER_MIN`, `LLM_DAILY_PER_USER`, `LLM_DAILY_GLOBAL`). Counters are in memory (single process); a restart only resets them. Blocked requests return `{error:{code,message,retryAfterSeconds}}` and make no LLM call; uploads and browsing keep working.
+
+## Decision note: refuse rather than guess (D1, D2, D9)
+
+`POST /conversations/:id/messages` runs: rewrite a follow-up into a standalone query (fast model, only when there is history), hybrid retrieval, a relevance gate on raw cosine, one grounded generation call, and quote verification. The answer is returned complete (no streaming) and stored only if at least one quoted passage appears verbatim in a retrieved chunk of the asking user; otherwise a refusal is stored with the closest passages and the threshold. Every LLM call is charged against the daily budget first; provider failures store nothing.
