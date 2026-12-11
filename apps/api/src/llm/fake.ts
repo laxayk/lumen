@@ -33,8 +33,11 @@ function answer(user: string): string {
   const passages = [...user.matchAll(/<<<PASSAGE id="([^"]*)"[^>]*>>>\n([\s\S]*?)\n<<<END PASSAGE>>>/g)];
   let best = { score: 0, id: '', quote: '' };
   for (const [, id, text] of passages) {
-    for (const line of (text ?? '').split('\n')) {
-      const lw = new Set(toks(line));
+    const lines = (text ?? '').split('\n');
+    // a table row is scored together with its header line (the row alone lacks the column names)
+    const header = lines.length > 1 && lines[0]!.includes('|') ? toks(lines[0]!) : [];
+    for (const [i, line] of lines.entries()) {
+      const lw = new Set([...toks(line), ...(i > 0 && line.includes('|') ? header : [])]);
       if (lw.size === 0 || qw.size === 0) continue;
       let hit = 0;
       for (const w of qw) if (lw.has(w)) hit++;

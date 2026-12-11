@@ -145,6 +145,16 @@ export function AppShell({ user }: { user: User }) {
     }
   }, [idsKey, library.loaded]);
 
+  // A document disappeared (deleted, or an old version superseded): answers built on it were cleared server-side.
+  const knownIds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!library.loaded) return;
+    const now = new Set(docs.map((d) => d.id));
+    const before = knownIds.current;
+    knownIds.current = now;
+    if (before && [...before].some((id) => !now.has(id))) void chat.resync();
+  }, [idsKey, library.loaded]);
+
   // `]` toggles the right panel (not while typing, not with modifiers).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

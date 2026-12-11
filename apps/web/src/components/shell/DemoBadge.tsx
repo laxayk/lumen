@@ -22,7 +22,7 @@ export function DemoBadge() {
     <div
       role="status"
       data-testid="demo-badge"
-      className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-amber-500/60 bg-amber-100 px-3 py-1 text-xs font-medium text-amber-950 shadow-md dark:bg-amber-900 dark:text-amber-50"
+      className="fixed bottom-3 right-3 z-50 rounded-full border border-amber-500/60 bg-amber-100 px-3 py-1 text-xs font-medium text-amber-950 shadow-md dark:bg-amber-900 dark:text-amber-50"
     >
       Demo mode: extractive answers, no real language model
     </div>
