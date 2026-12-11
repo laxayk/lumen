@@ -40,7 +40,16 @@ Checks: `npm run check` (typecheck, lint, tests). Database-backed tests need a s
 
 ### One command: `docker compose up`
 
-_Pending: written in ticket LUM-036 (the existing `docker-compose.yml` currently only starts a local Postgres: `docker compose up db`)._
+> **Unverified on the author's machine.** There is no Docker on the machine this was written on, so the Dockerfiles and `docker-compose.yml` have never been built or run. Expect to fix small things on first use; the first thing to check is `docker compose config` and `docker compose build`. Image size and first-start time have not been measured.
+
+```bash
+cp .env.example .env
+# edit .env: set GROQ_API_KEY (free key from console.groq.com) and SESSION_SECRET (openssl rand -hex 32)
+docker compose up --build
+# open http://localhost:3000
+```
+
+What it starts: `db` (`pgvector/pgvector:pg18`), `api` (migrations run on every start, then the server; healthcheck on `/health`) and `web` (Next.js; healthcheck on `/`). The embedding model is downloaded **while building the API image** (`apps/api/scripts/warm-model.ts`), so the running container never downloads anything. The API runs with `NODE_ENV=production`, which is why `SESSION_SECRET` must be a real value (the `.env.example` placeholder is rejected) and why the cookie is `Secure`; browsers accept that on `localhost`, Safari may not. Without `GROQ_API_KEY` the app starts, uploads work, and questions answer "AI service is not configured". Inside compose the database URL is overridden to host `db`, so the `DATABASE_URL` in `.env` (for local development) is ignored. The web image uses `next start` (not the standalone output, which would need a change in `next.config.ts`) and bakes `API_URL=http://api:4000` at build time. `docker compose up db` alone still gives a local Postgres for development.
 
 ### Evaluation
 
