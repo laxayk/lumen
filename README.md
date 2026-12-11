@@ -11,7 +11,7 @@ Chat with your documents, with sources you can check. Built from scratch (no RAG
 
 ### Local development
 
-Requirements: Node 22+, PostgreSQL 16+ with the `pgvector` extension (the project is developed against PostgreSQL 18), about 2 GB of free RAM (see "Memory" below).
+Requirements: Node 20+ (Docker images and development use 22), PostgreSQL 16 to 18 with the `pgvector` extension **0.8 or newer** (the retrieval query relies on its iterative index scan; developed against PostgreSQL 18), about 2 GB of free RAM (see "Memory" below).
 
 ```bash
 npm install
@@ -19,23 +19,29 @@ cp .env.example .env            # then edit it, see below
 createdb lumen                  # or any database name you put in DATABASE_URL
 npm run db:migrate              # idempotent; the first migration runs `create extension if not exists vector`, which needs a role allowed to do so
 npm run dev -w @lumen/api       # API on http://localhost:4000
-npm run dev -w @lumen/web       # web on http://localhost:3000  (second terminal)
+npm run dev -w @lumen/web       # web on http://localhost:3000  (second terminal; reads API_URL from the root .env)
 ```
+
+### Modes: real model, demo model, no key
+
+- **Real (Groq).** Set `GROQ_API_KEY`. Models default to `openai/gpt-oss-120b` (answers) and `openai/gpt-oss-20b` (rewrites, summaries). The Groq free tier allows about 8000 tokens per minute per model, so expect roughly 2 to 3 questions per minute per model before the fallback model takes over (answers then carry a "degraded" flag) or the app asks you to wait. The real-model evaluation is being run now; its numbers will be added here, so treat answer quality as unmeasured until then.
+- **Demo (`LLM_MODE=fake`, development only).** A deterministic extractive stand-in, see below. The API refuses to start with it when `NODE_ENV=production`.
+- **No key.** The app starts; uploads, library and browsing work, the API logs "chat disabled: GROQ_API_KEY is not set" and questions answer `503 llm_not_configured` ("AI service is not configured").
 
 Edit `.env`:
 
-| Variable                                      | Notes                                                                                                                                                |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                                | `postgres://user:pass@localhost:5432/lumen`                                                                                                          |
-| `WEB_ORIGIN`                                  | `http://localhost:3000`                                                                                                                              |
-| `API_URL`                                     | where the Next.js `/api/*` rewrite proxies to (`http://localhost:4000`)                                                                              |
-| `GROQ_API_KEY`                                | free key from console.groq.com. **Optional to start**: without it uploads, library and browsing work, but questions answer `503 llm_not_configured`. |
-| `LLM_MODE`                                    | `fake` = deterministic extractive demo model for development, QA and demos without a key (see below). Never in production: the API refuses to start. |
-| `GROQ_MODEL_MAIN`, `GROQ_MODEL_FAST`          | default `openai/gpt-oss-120b` and `openai/gpt-oss-20b`                                                                                               |
-| `GATE_MIN_COSINE`                             | relevance gate threshold, default `0.84` (see the gate decision below)                                                                               |
-| `TRUST_PROXY`                                 | number of proxy hops that set `X-Forwarded-For` (behind Vercel + Railway: `2`); default 1 in production, 0 otherwise                                 |
-| `EMBED_BATCH`                                 | passages per embedder call, default 8 (use 2 on a small host to lower peak memory)                                                                   |
-| `RATE_*`, `LLM_DAILY_*`, `INGEST_CONCURRENCY` | optional limits, defaults in `.env.example`                                                                                                          |
+| Variable                                      | Notes                                                                                                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                | `postgres://user:pass@localhost:5432/lumen`. `.env.example` ships `postgres:postgres@...`: on a Homebrew install (macOS user, no password) use `postgres://localhost:5432/lumen`. |
+| `WEB_ORIGIN`                                  | `http://localhost:3000`                                                                                                                                                           |
+| `API_URL`                                     | where the Next.js `/api/*` rewrite proxies to (`http://localhost:4000`)                                                                                                           |
+| `GROQ_API_KEY`                                | free key from console.groq.com. **Optional to start**: without it uploads, library and browsing work, but questions answer `503 llm_not_configured`.                              |
+| `LLM_MODE`                                    | `fake` = deterministic extractive demo model for development, QA and demos without a key (see below). Never in production: the API refuses to start.                              |
+| `GROQ_MODEL_MAIN`, `GROQ_MODEL_FAST`          | default `openai/gpt-oss-120b` and `openai/gpt-oss-20b`                                                                                                                            |
+| `GATE_MIN_COSINE`                             | relevance gate threshold, default `0.84` (see the gate decision below)                                                                                                            |
+| `TRUST_PROXY`                                 | number of proxy hops that set `X-Forwarded-For` (behind Vercel + Railway: `2`); default 1 in production, 0 otherwise                                                              |
+| `EMBED_BATCH`                                 | passages per embedder call, default 8 (use 2 on a small host to lower peak memory)                                                                                                |
+| `RATE_*`, `LLM_DAILY_*`, `INGEST_CONCURRENCY` | optional limits, defaults in `.env.example`                                                                                                                                       |
 
 The first upload downloads the embedding model (about 120 MB) from the Hugging Face hub into `apps/api/.cache/models` (git-ignored); later runs use the cache. There is no `SESSION_SECRET` any more (sessions are random 256-bit tokens stored as SHA-256 hashes). **Set `NODE_ENV=production` on any real host**: it turns on `Secure` cookies and `trust proxy`; the hosted setup (web on Vercel, API on Railway, database on Neon, `NODE_ENV=production`, `TRUST_PROXY=2`) is described in `docs/deploy.md`.
 
@@ -70,7 +76,7 @@ What it starts: `db` (`pgvector/pgvector:pg18`), `api` (migrations run on every 
   [ chunk ] ~400 tokens, 50 overlap, never across pages,    [ embed query ]  e5-small, in-process
         |   table rows whole, header repeated per chunk           |
   [ embed ] multilingual-e5-small (384-d, quantised, local)  [ retrieve ] vector top 20 + full text top 20
-        |                                                       |  fused by reciprocal rank, top 8,
+        |                                                       |  fused by reciprocal rank, top 6,
   [ one transaction ] chunks + vectors + tsvector;               |  ONLY this user's current chunks
         |   activate version, drop the previous one         [ gate ] raw cosine / keyword signal
   status: ready                                                  |  below threshold -> refuse, LLM never called
@@ -114,7 +120,7 @@ What it starts: `db` (`pgvector/pgvector:pg18`), `api` (migrations run on every 
 
 ### Delete means gone (D6)
 
-`DELETE /documents/:id` runs in one transaction. It removes the file, chunks, embeddings, full-text vectors, summary, suggested questions, content hash and citations (including quoted snippets), and every other version stored under the same name. Chat answers that cited the document are kept as placeholders (status `removed`, text cleared), conversation titles that depended on it reset to "Untitled", and its id is dropped from conversation scopes. Any running ingestion job is cancelled first. A post-delete leak test runs in CI.
+`DELETE /documents/:id` runs in one transaction. It removes the file, chunks, embeddings, full-text vectors, summary, suggested questions, content hash and citations (including quoted snippets), and every other version stored under the same name. Chat answers that cited the document are kept as placeholders (status `removed`, text cleared), conversation titles that depended on it reset to "Untitled", and its id is dropped from conversation scopes. Any running ingestion job is cancelled first. A post-delete leak test runs with `npm run check`.
 
 Limit: the database provider (e.g. Neon) may keep backups for a short window that we do not control.
 

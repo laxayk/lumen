@@ -1,7 +1,7 @@
 # API deployment notes
 
-- **Set `NODE_ENV=production` on the host.** It turns on the `Secure` flag of the `lumen_session` cookie, `trust proxy` (so per-IP rate limits see the real client address behind Railway/Render) and the check that rejects the `.env.example` placeholder `SESSION_SECRET`. The API does not warn when it is unset, so a forgotten variable silently means non-Secure cookies.
-- `SESSION_SECRET` was removed: sessions are 256-bit random tokens stored as SHA-256 hashes, so a pepper adds nothing, and nothing in the code read it. Old `.env` files that still contain it are ignored.
+- **Set `NODE_ENV=production` on the host.** It turns on the `Secure` flag of the `lumen_session` cookie, `trust proxy` (so per-IP rate limits see the real client address behind Railway/Render) and the refusal of `LLM_MODE=fake`. The API does not warn when it is unset, so a forgotten variable silently means non-Secure cookies.
+- Sessions are 256-bit random tokens stored as SHA-256 hashes, so there is no `SESSION_SECRET`; old `.env` files that still contain it are ignored.
 - `TRUST_PROXY` = number of proxy hops that set `X-Forwarded-For` (Vercel rewrite + Railway = 2). Rate limits key on the client IP, so a wrong value makes everyone share one bucket (too low) or lets clients spoof IPs (too high). Default: 1 in production, 0 otherwise.
 - All API responses carry `Cache-Control: no-store`. Expired sessions are purged on boot and hourly.
 - Migrations (0003 adds a unique live-sha256 index that closes the concurrent-upload race) are applied with `npm run db:migrate` (idempotent; `drizzle/` holds the SQL). `0001_owner_integrity.sql` was reordered by hand so the unique constraints exist before the composite foreign keys that reference them.
@@ -19,7 +19,7 @@
 - `npm run test:mutation -w @lumen/api` (script `apps/api/scripts/mutation-check.ts`) removes one `user_id` filter at a time, runs the isolation suites, requires them to fail, and restores the file (also on Ctrl-C). Last run, all detected:
   - documents.get, documents.delete (target select), chunks.searchVector, chunks.getWithNeighbours, conversations.get, conversations.delete, messages.listByConversation, citations.listByMessage: each KILLED by 1 to 8 failing tests.
   - chunks.searchText and a second searchVector variant: these have two independent guards (the `chunks.user_id` filter and the owner condition of the join to `documents`), so removing only one is an equivalent mutant by design. The script removes both and both are KILLED.
-- When a summary route exists, add it to `ISOLATION_CASES`; the inventory test will fail until you do.
+- Every route with a path parameter (including the summary routes) needs a case in `ISOLATION_CASES`; the inventory test fails until you add it.
 
 ## Host sizing and memory
 

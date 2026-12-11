@@ -6,8 +6,9 @@
  * `minCosine` AND no retrieved chunk has a keyword hit. Optionally (`minCosineWithKeyword` > 0)
  * a keyword hit alone is not enough when the vector evidence is below that floor.
  *
- * DEFAULTS ARE PLACEHOLDERS. multilingual-e5 cosines are compressed into a high band (unrelated
- * text often scores ~0.75-0.80), so the default 0.84 comes from the real-pipeline eval (apps/api/eval/REPORT.md) and is overridable with GATE_MIN_COSINE.
+ * multilingual-e5 cosines are compressed into a high band (unrelated text often scores ~0.75-0.80),
+ * so the default 0.84 was measured on the real retrieval pipeline (apps/api/eval/REPORT.md) and is
+ * overridable with GATE_MIN_COSINE. It has not yet been checked against the real LLM.
  */
 import type { RetrievedChunk } from './types.js';
 
