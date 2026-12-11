@@ -159,7 +159,7 @@ describe('QA wave 1: logger', () => {
 
   // DEFECT: redact paths are shallow; nested `text`/`content`, array items and top-level
   // apiKey/GROQ_API_KEY/DATABASE_URL are logged in clear.
-  it.fails('redacts document text, content and keys wherever they appear', () => {
+  it('redacts document text, content and keys wherever they appear', () => {
     const { lines, logger } = capture();
     logger.info({
       chunk: { text: 'NESTEDTEXT', content: 'NESTEDCONTENT' },
@@ -173,7 +173,7 @@ describe('QA wave 1: logger', () => {
 
   // DEFECT: the 500 path logs err.message and stack verbatim; library errors (pdf.js, postgres)
   // can embed document or row content.
-  it.fails('does not write an unhandled error message into the log', async () => {
+  it('does not write an unhandled error message into the log', async () => {
     const { lines, logger } = capture();
     const app = express();
     app.use(createHttpLogger(logger));
@@ -185,5 +185,57 @@ describe('QA wave 1: logger', () => {
     expect(res.status).toBe(500);
     expect(res.text).not.toContain('DOCUMENT_SECRET_TEXT');
     expect(lines.join('')).not.toContain('DOCUMENT_SECRET_TEXT');
+  });
+});
+
+describe('logger redaction depth and error safety (LUM-003 fix)', () => {
+  it('redacts nested objects and arrays several levels deep', () => {
+    const lines: string[] = [];
+    const logger = createLogger(
+      'info',
+      new Writable({
+        write(c, _e, cb) {
+          lines.push(String(c));
+          cb();
+        }
+      })
+    );
+    logger.info({
+      a: { b: { c: { text: 'DEEPTEXT', content: 'DEEPCONTENT' } } },
+      hits: [{ chunk: { text: 'ARRNEST' } }, { content: 'ARRCONTENT' }],
+      cfg: { nested: { DATABASE_URL: 'postgres://u:DBPW@h/db', apiKey: 'DEEPKEY' } },
+      chunks: ['RAWCHUNK']
+    });
+    const out = lines.join('');
+    for (const s of ['DEEPTEXT', 'DEEPCONTENT', 'ARRNEST', 'ARRCONTENT', 'DBPW', 'DEEPKEY', 'RAWCHUNK']) {
+      expect(out).not.toContain(s);
+    }
+  });
+
+  it('logs only error name, code and frames, via both logger.error and pino-http', async () => {
+    const lines: string[] = [];
+    const logger = createLogger(
+      'info',
+      new Writable({
+        write(c, _e, cb) {
+          lines.push(String(c));
+          cb();
+        }
+      })
+    );
+    const app = express();
+    app.use(createHttpLogger(logger));
+    app.get('/boom', () => {
+      const e = new Error('row: SECRET_ROW_TEXT') as Error & { code: string };
+      e.code = '23505';
+      throw e;
+    });
+    app.use(errorHandler);
+    await request(app).get('/boom');
+    logger.error({ err: new Error('SECOND_SECRET') }, 'x');
+    const out = lines.join('');
+    expect(out).not.toMatch(/SECRET_ROW_TEXT|SECOND_SECRET/);
+    expect(out).toContain('"code":"23505"');
+    expect(out).toContain('"name":"Error"');
   });
 });

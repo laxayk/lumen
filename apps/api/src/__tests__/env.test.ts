@@ -40,3 +40,31 @@ describe('parseEnv', () => {
     }
   });
 });
+
+describe('parseEnv hardening', () => {
+  it('rejects the .env.example SESSION_SECRET placeholder in production only', () => {
+    const placeholder = 'change-me-to-a-long-random-string';
+    expect(() => parseEnv({ ...valid, NODE_ENV: 'production', SESSION_SECRET: placeholder })).toThrow(
+      /SESSION_SECRET/
+    );
+    expect(parseEnv({ ...valid, NODE_ENV: 'development', SESSION_SECRET: placeholder }).SESSION_SECRET).toBe(
+      placeholder
+    );
+    expect(parseEnv({ ...valid, NODE_ENV: 'production' }).NODE_ENV).toBe('production');
+  });
+  it('never echoes invalid values, including enum, url and number fields', () => {
+    try {
+      parseEnv({
+        ...valid,
+        NODE_ENV: 'enumLEAK',
+        LOG_LEVEL: 'levelLEAK',
+        WEB_ORIGIN: 'urlLEAK',
+        PORT: 'portLEAK',
+        DATABASE_URL: 'dbLEAK'
+      });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as Error).message).not.toMatch(/LEAK/);
+    }
+  });
+});
