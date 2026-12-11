@@ -155,6 +155,22 @@ export function AppShell({ user }: { user: User }) {
     if (before && [...before].some((id) => !now.has(id))) void chat.resync();
   }, [idsKey, library.loaded]);
 
+  // Cmd/Ctrl+K starts a new chat (the hint on the "New chat" button).
+  const newChatRef = useRef(() => {});
+  newChatRef.current = () => {
+    setMtab('chat');
+    chat.newChat();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      newChatRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // `]` toggles the right panel (not while typing, not with modifiers).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
