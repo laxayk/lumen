@@ -72,14 +72,16 @@ describe('HTTP: every route taking an id, B using A ids', () => {
     expect(own.body).toEqual(rnd.body);
   });
 
-  it('verb tampering: no DELETE/PUT/PATCH/POST on /documents/:id exists, and A data survives', async () => {
+  it('verb tampering: no PUT/PATCH/POST on /documents/:id exists, B cannot DELETE, and A data survives', async () => {
     const id = A_DOC();
-    for (const verb of ['delete', 'put', 'patch', 'post'] as const) {
+    for (const verb of ['put', 'patch', 'post'] as const) {
       const asB = await t.asUserB(request(app())[verb](`/documents/${id}`));
       const asA = await t.asUserA(request(app())[verb](`/documents/${id}`));
       expect([404, 405], `${verb} as B`).toContain(asB.status);
       expect([404, 405], `${verb} as A`).toContain(asA.status);
     }
+    // DELETE exists now (LUM-024): a foreign user must get 404 and must not delete anything
+    expect((await t.asUserB(request(app()).delete(`/documents/${id}`))).status).toBe(404);
     // HEAD and OPTIONS as B must not reveal anything either
     expect((await t.asUserB(request(app()).head(`/documents/${id}`))).status).toBe(404);
     expect(await t.repos.documents.get(t.a.id, id)).toBeDefined();
@@ -98,6 +100,8 @@ describe('HTTP: every route taking an id, B using A ids', () => {
   });
 
   it('list endpoint: each user sees only their own documents, never the other id/name/summary', async () => {
+    // the list shows current versions (or ones still processing); the harness seeds ready-but-not-current docs
+    await t.h.sql`update documents set is_current = true`;
     const a = await t.asUserA(request(app()).get('/documents'));
     const b = await t.asUserB(request(app()).get('/documents'));
     const idsA = a.body.documents.map((d: { id: string }) => d.id);
@@ -390,14 +394,14 @@ describe('repo: concurrency and invariants (findings)', () => {
     }
   );
 
-  it('DB does not enforce that chunks.user_id equals the owning document user_id (documented weakness)', async () => {
+  it('DB does not enforce chunks.user_id = document owner, but repo search now joins documents so a smuggled row is not returned', async () => {
     // A direct insert with mismatched owners is accepted by the schema: only repo code keeps them aligned.
     const emb = `[${axisVector(60).join(',')}]`;
     await t.h.sql`insert into chunks (document_id, user_id, is_current, content, embedding)
       values (${t.a.documentId}, ${t.b.id}, true, 'smuggled', ${emb}::vector)`;
     const hits = await t.repos.chunks.searchText(t.b.id, 'smuggled');
-    // B now "owns" a chunk pointing at A's document: proves the invariant lives only in the repo layer
-    expect(hits.length).toBe(1);
+    // the schema still accepts the mismatched row (no composite FK), but searchText joins documents by owner (LUM-017)
+    expect(hits.length).toBe(0);
     await t.h.sql`delete from chunks where content = 'smuggled'`;
   });
 
