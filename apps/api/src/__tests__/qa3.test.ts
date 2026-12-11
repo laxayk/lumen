@@ -177,7 +177,7 @@ describe('(2) a question in flight while its document is replaced', () => {
         return {
           content: JSON.stringify({
             answerable: true,
-            answer: 'Thirty days.',
+            answer: 'CHURNMARK refund policy accepted returns.',
             citations: [{ chunkId: m![1], quote }]
           }),
           model: 'm',

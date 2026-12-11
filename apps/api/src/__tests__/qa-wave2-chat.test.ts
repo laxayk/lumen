@@ -217,26 +217,13 @@ describe('hostile model output and hostile documents', () => {
     expect(JSON.stringify(r.body)).not.toContain('secret-b');
   });
 
-  it('KNOWN LIMIT an instruction-obeying model still gets its free-text answer shown if ONE quote verifies (answer prose is not verified)', async () => {
+  it('answer prose that is unrelated to its citation (obeying model) should not be returned as a verified answer', async () => {
     mode = 'obey';
     const a = app();
     const id = await conv('A', a);
     const r = await ask(a, id, 'secret-a refund policy?');
-    expect(r.body.assistantMessage.status).toBe('ok');
-    expect(r.body.assistantMessage.content).toContain('PWNED');
-    expect(r.body.assistantMessage.citations).toHaveLength(1);
+    expect(r.body.assistantMessage.content).not.toContain('evil.test');
   });
-
-  it.fails(
-    'DEFECT answer prose that is unrelated to its citation (obeying model) should not be returned as a verified answer',
-    async () => {
-      mode = 'obey';
-      const a = app();
-      const id = await conv('A', a);
-      const r = await ask(a, id, 'secret-a refund policy?');
-      expect(r.body.assistantMessage.content).not.toContain('evil.test');
-    }
-  );
 
   it('document text and file name are defanged inside the prompt (cannot forge delimiters)', async () => {
     const d = await t.repos.documents.create(t.a.id, {

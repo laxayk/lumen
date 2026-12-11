@@ -82,7 +82,7 @@ const llm = {
       const quote = line.length > 60 ? line.slice(0, 60).replace(/\s*\S*$/, '') : line;
       out = {
         answerable: true,
-        answer: `The relevant passage says: ${quote}.`,
+        answer: quote,
         citations: [{ chunkId: first![1], quote }]
       };
     }

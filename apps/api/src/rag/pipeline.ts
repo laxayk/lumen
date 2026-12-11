@@ -238,7 +238,9 @@ export async function runPipeline(
         content: REFUSAL_MESSAGE,
         refusal: {
           reason:
-            verdict.reason === 'no_valid_citation' || verdict.reason === 'unsupported_figures'
+            verdict.reason === 'no_valid_citation' ||
+            verdict.reason === 'unsupported_figures' ||
+            verdict.reason === 'unsupported_answer'
               ? 'unverified_citations'
               : 'model_declined',
           threshold: gateCfg.minCosine,

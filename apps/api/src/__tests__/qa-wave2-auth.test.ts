@@ -314,13 +314,10 @@ describe('CORS and headers', () => {
     expect(Object.keys(r.body).sort()).toEqual(['db', 'status']);
   });
 
-  it(
-    'authenticated JSON carries Cache-Control: no-store (fixed) (back button / shared machine after logout)',
-    async () => {
-      const r = await t.asUserA(request(mk()).get('/documents'));
-      expect(r.headers['cache-control']).toMatch(/no-store/);
-    }
-  );
+  it('authenticated JSON carries Cache-Control: no-store (fixed) (back button / shared machine after logout)', async () => {
+    const r = await t.asUserA(request(mk()).get('/documents'));
+    expect(r.headers['cache-control']).toMatch(/no-store/);
+  });
 
   it('401/404/500 bodies are the generic envelope with no stack, SQL or paths', async () => {
     const boom = mk('test', {
