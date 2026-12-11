@@ -47,7 +47,7 @@ describe('groq client', () => {
   it('returns content from the main model, not degraded; sends JSON mode and auth', async () => {
     const { c, calls } = client([ok('{"a":1}')]);
     const r = await c.chat({ ...req, json: true });
-    expect(r).toMatchObject({ content: '{"a":1}', model: 'llama-3.3-70b-versatile', degraded: false });
+    expect(r).toMatchObject({ content: '{"a":1}', model: 'openai/gpt-oss-120b', degraded: false });
     expect(r.usage).toEqual({ promptTokens: 3, completionTokens: 2 });
     expect(calls[0]?.body.response_format).toEqual({ type: 'json_object' });
     expect(calls[0]?.headers.get('authorization')).toBe('Bearer test-key-123');
@@ -61,11 +61,11 @@ describe('groq client', () => {
     ]);
     const r = await c.chat(req);
     expect(calls.map((x) => x.model)).toEqual([
-      'llama-3.3-70b-versatile',
-      'llama-3.3-70b-versatile',
-      'llama-3.1-8b-instant'
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b'
     ]);
-    expect(r).toMatchObject({ content: 'hi', model: 'llama-3.1-8b-instant', degraded: true });
+    expect(r).toMatchObject({ content: 'hi', model: 'openai/gpt-oss-20b', degraded: true });
     expect(sleeps).toEqual([2000]); // honoured retry-after
   });
 
@@ -137,7 +137,7 @@ describe('groq client', () => {
   it('model "fast" uses only the fast model and is not degraded', async () => {
     const { c, calls } = client([ok('q')]);
     const r = await c.chat({ ...req, model: 'fast' });
-    expect(calls.map((x) => x.model)).toEqual(['llama-3.1-8b-instant']);
+    expect(calls.map((x) => x.model)).toEqual(['openai/gpt-oss-20b']);
     expect(r.degraded).toBe(false);
   });
 
