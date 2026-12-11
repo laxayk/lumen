@@ -13,3 +13,10 @@ const PIECES =
   /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Hangul}|\p{L}{1,4}|\p{N}{1,2}|[^\s\p{L}\p{N}]/gu;
 
 export const estimateTokens: TokenCounter = (text) => (text.match(PIECES) ?? []).length;
+
+/** Embedding model input limit in tokens. */
+export const EMBED_MODEL_LIMIT = 512;
+/** Tokens the embedder adds around the content: "passage: " prefix (~4) + <s> and </s> (2). */
+export const EMBED_OVERHEAD_TOKENS = 6;
+/** Largest content size that still fits the model once the overhead is added. */
+export const MAX_CONTENT_TOKENS = EMBED_MODEL_LIMIT - EMBED_OVERHEAD_TOKENS;

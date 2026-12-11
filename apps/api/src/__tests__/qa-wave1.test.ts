@@ -88,7 +88,7 @@ describe('QA wave 1: table extraction', () => {
 
   // DEFECT: a header row made of years ("2021 | 2022") counts as "numeric", so no header is
   // recorded and continuation pages have no column labels.
-  it.fails('records a year-only header row (Metric | 2021 | 2022 | 2023) as the table header', async () => {
+  it('records a year-only header row (Metric | 2021 | 2022 | 2023) as the table header', async () => {
     const pdf = await build((doc, f, b) => {
       const p = doc.addPage([595, 842]);
       row(p, b, ['Metric', '2021', '2022', '2023'], XS, 780, [1, 2, 3]);
@@ -106,7 +106,7 @@ describe('QA wave 1: table extraction', () => {
 describe('QA wave 1: partial scans', () => {
   // DEFECT: page 1 is an image, pages 2-12 are text. Parsing "succeeds" and page 1 has no blocks,
   // so content on the scanned page is silently missing. Expected: an error or a per-page warning.
-  it.fails('does not silently drop a scanned page inside a text document', async () => {
+  it('does not silently drop a scanned page inside a text document', async () => {
     const png = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
       'base64'
@@ -126,7 +126,10 @@ describe('QA wave 1: partial scans', () => {
     });
     const parsed = await parsePdf(pdf).catch(() => undefined);
     // either rejected, or every page carries content
-    if (parsed) expect(parsed.pages.every((p) => p.blocks.length > 0)).toBe(true);
+    if (parsed) {
+      // accepted only if the gap is recorded so the UI can say "page 1 had no text"
+      expect(parsed.emptyPages).toEqual([1]);
+    }
   });
 });
 

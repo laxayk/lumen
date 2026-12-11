@@ -168,4 +168,12 @@ describe('chunkDocument', () => {
       expect((tok.encode('passage: ' + c.text) as number[]).length).toBeLessThanOrEqual(512);
     }
   }, 120_000);
+
+  it('clamps maxTokens so content + embedder overhead never exceeds 512', () => {
+    const chunks = chunkDocument(docOf([{ kind: 'text', text: prose(400) }]), {
+      maxTokens: 5000,
+      targetTokens: 5000
+    });
+    for (const c of chunks) expect(c.tokenCount).toBeLessThanOrEqual(506);
+  });
 });
