@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EnvError, parseEnv } from '../config/env';
+import { postgresOptions } from '../db/client';
 
 const valid = {
   DATABASE_URL: 'postgres://localhost:5432/x',
@@ -62,5 +63,27 @@ describe('parseEnv hardening', () => {
     } catch (e) {
       expect((e as Error).message).not.toMatch(/LEAK/);
     }
+  });
+});
+
+describe('postgresOptions (Neon / poolers)', () => {
+  it('uses prepared statements on a direct connection and not behind the Neon pooler', () => {
+    expect(postgresOptions('postgres://u:p@localhost:5432/lumen', {}).prepare).toBe(true);
+    expect(
+      postgresOptions('postgres://u:p@ep-cool-123.eu-central-1.aws.neon.tech/db?sslmode=require', {}).prepare
+    ).toBe(true);
+    expect(
+      postgresOptions('postgres://u:p@ep-cool-123-pooler.eu-central-1.aws.neon.tech/db?sslmode=require', {})
+        .prepare
+    ).toBe(false);
+    expect(postgresOptions('postgres://u:p@host/db?pgbouncer=true', {}).prepare).toBe(false);
+  });
+  it('DB_PREPARE overrides the guess and connection timeouts allow a cold start', () => {
+    expect(postgresOptions('postgres://u:p@host-pooler.x/db', { DB_PREPARE: 'true' }).prepare).toBe(true);
+    expect(postgresOptions('postgres://u:p@localhost/db', { DB_PREPARE: 'false' }).prepare).toBe(false);
+    expect(postgresOptions('postgres://localhost/db', {}).connect_timeout).toBeGreaterThanOrEqual(10);
+  });
+  it('never throws on an invalid url', () => {
+    expect(() => postgresOptions('not a url', {})).not.toThrow();
   });
 });

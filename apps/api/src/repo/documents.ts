@@ -124,6 +124,15 @@ export function documentsRepo(db: Db) {
         .from(documents)
         .where(and(eq(documents.userId, userId), eq(documents.status, 'processing')));
     },
+    /** Count one more ingestion start for a document still processing; returns the new count. */
+    async incrementAttempts(userId: string, id: string): Promise<number | undefined> {
+      const [row] = await db
+        .update(documents)
+        .set({ ingestAttempts: sql`${documents.ingestAttempts} + 1` })
+        .where(and(eq(documents.userId, userId), eq(documents.id, id), eq(documents.status, 'processing')))
+        .returning({ n: documents.ingestAttempts });
+      return row?.n;
+    },
     /**
      * System-level (all users): ids of documents stuck in 'processing'. Used ONLY by the boot-time
      * recovery in jobs/ to re-queue interrupted ingestions; never reachable from a route.

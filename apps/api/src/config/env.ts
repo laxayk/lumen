@@ -18,6 +18,10 @@ const envSchema = z.object({
   LLM_DAILY_GLOBAL: z.coerce.number().int().min(1).default(1000),
   /** Best raw cosine a passage needs for the relevance gate to let a question through (default 0.84). */
   GATE_MIN_COSINE: z.coerce.number().min(0).max(1).optional(),
+  /** Passages per embedder call. Lower = less peak memory (2 for hosts with ~1 GB), higher = faster. */
+  EMBED_BATCH: z.coerce.number().int().min(1).max(32).default(8),
+  /** Wall-clock limit for parsing one document (and for its summary), in milliseconds. */
+  INGEST_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120_000),
   INGEST_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   /**
    * Reverse-proxy hops to trust for the client IP (X-Forwarded-For). Vercel rewrite -> Railway is
