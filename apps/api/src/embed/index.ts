@@ -14,7 +14,8 @@ export const EMBED_MODEL = 'Xenova/multilingual-e5-small';
 export const EMBED_DIMS = 384;
 /** Hard model limit (tokens, incl. special tokens, and the prefix). */
 export const EMBED_MAX_TOKENS = 512;
-const DEFAULT_BATCH = 16;
+// Batch 8 keeps peak RSS lowest (padding to the longest text in a batch grows memory fast).
+const DEFAULT_BATCH = 8;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // apps/api/.cache is gitignored. Override with EMBED_CACHE_DIR (e.g. a baked path in Docker).
@@ -88,4 +89,13 @@ export function dot(a: number[], b: number[]): number {
   let s = 0;
   for (let i = 0; i < a.length; i++) s += (a[i] ?? 0) * (b[i] ?? 0);
   return s;
+}
+
+/**
+ * Loads the tokenizer once and returns a synchronous counter (content tokens only) for the
+ * chunker, so chunk sizes are measured exactly as the embedder will see them.
+ */
+export async function loadTokenCounter(): Promise<(text: string) => number> {
+  const tok = await getTokenizer();
+  return (text) => (tok.encode(text, { add_special_tokens: false }) as number[]).length;
 }

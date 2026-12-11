@@ -55,7 +55,7 @@ describe('embedding service', () => {
         (_, i) => `Passage number ${i}: the quarterly figure for region ${i} was ${i * 7} units.`
       );
       const start = Date.now();
-      const vs = await embedPassages(texts, 16);
+      const vs = await embedPassages(texts);
       const ms = Date.now() - start;
       expect(vs).toHaveLength(64);
       expect(ms).toBeLessThan(60_000);
