@@ -77,3 +77,5 @@ Things to know:
 - [ ] Second account: cannot see or open the first account's documents or conversations (404)
 - [ ] Delete a document: its chats show "removed" and search no longer finds it
 - [ ] Memory of the API service stays below the plan limit during a 50-page upload
+
+> Update (2026-12-12): `railway.json` now builds the API from `apps/api/Dockerfile` (the image we verified with docker compose; the model is baked in, migrations run on start) instead of Nixpacks. Railway injects `PORT`; the app reads it. Pick the Hobby plan (the trial's 1 GB limit is below the embedder's peak) and set a monthly usage limit.
