@@ -1,3 +1,4 @@
+/* eslint-disable no-console */
 /**
  * MANUAL job: runs each hostile fixture through the real prompt + REAL Groq model + verifier and
  * prints the outcome. Skips (exit 0) without GROQ_API_KEY. Never prints prompts or documents.
