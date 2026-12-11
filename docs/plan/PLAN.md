@@ -6,7 +6,7 @@
 
 ## 0. Logistics
 
-- Role: Full Stack Engineer at Virallens. Brief sent by Annu Singh, Dec 10, 2026 (~06:26 UTC).
+- Role: Full Stack Engineer at Virallens. Brief sent by the Virallens talent team Singh, Dec 10, 2026 (~06:26 UTC).
 - **Deadline: 48 hours, about Dec 12, 06:26 UTC (~11:56 IST).** Submit by replying to the same email thread.
 - Stack required: TypeScript everywhere, Next.js + Tailwind frontend, Express backend. Everything else is free choice.
 - No ready-made "chat with your docs" product or template. **We use no RAG frameworks (no LangChain, no LlamaIndex): retrieval, prompting and verification are plain code.** No secrets in the repo.

@@ -1,12 +1,12 @@
 # The Brief: source of truth
 
 > Come back to this file whenever a decision feels unclear. Everything we build is judged against it.
-> Source: email "Full Stack Developer - Virallens" from Annu Singh (Talent Acquisition), Dec 10, 2026, attachment `ViralLens_Take-Home__Chat_With_Your_Documents.pdf`.
+> Source: email "Full Stack Developer - Virallens" from the Virallens talent team, Dec 10, 2026, attachment `ViralLens_Take-Home__Chat_With_Your_Documents.pdf`.
 
 ## Deadline
 
 **48 hours from receiving the brief.** Received ~2026-12-10 06:26 UTC, so due ~**2026-12-12 06:26 UTC (~11:56 IST)**.
-Submit by **replying to the same email thread**. If more time or questions are needed, ask Annu (allowed by the email).
+Submit by **replying to the same email thread**. If more time or questions are needed, ask the Virallens talent team (allowed by the email).
 I already replied committing to the 48-hour window.
 
 ## The task (verbatim from the brief)
@@ -69,4 +69,4 @@ Judgment, honesty about trade-offs, and care for the user's stated worries. "Whi
 - [ ] AI setup file(s) included, with the "AI was wrong" story
 - [ ] Demo video recorded and linked, ends with the one decision defended
 - [ ] Commits authored by me only (no co-author trailers)
-- [ ] Reply sent to Annu's email thread with repo, URL, video link, before the deadline
+- [ ] Reply sent to the Virallens talent team's email thread with repo, URL, video link, before the deadline
