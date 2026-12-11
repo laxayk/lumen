@@ -189,6 +189,17 @@ export function documentsRepo(db: Db) {
             .set({ title: 'Untitled' })
             .where(and(eq(conversations.userId, userId), inArray(conversations.id, convIds)));
         }
+        // Refusal messages keep "closest passage" snippets of document text: drop this document's.
+        const idList = sql.join(
+          ids.map((i) => sql`${i}`),
+          sql`, `
+        );
+        await tx.execute(sql`
+          update messages set refusal = jsonb_set(
+            refusal, '{closest}',
+            coalesce((select jsonb_agg(e) from jsonb_array_elements(refusal->'closest') e
+                      where (e->>'documentId') not in (${idList})), '[]'::jsonb))
+          where user_id = ${userId} and refusal is not null`);
         for (const docId of ids) {
           await tx
             .update(conversations)

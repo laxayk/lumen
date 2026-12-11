@@ -5,7 +5,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import {
   DOCUMENT_MAX_BYTES,
-  type ChunkContext,
+  type ContextChunk,
   type DocumentDto,
   type DocumentProgress,
   type DocumentList,
@@ -16,6 +16,8 @@ import { detectFileType, extensionOf } from '../documents/file-type';
 import { HttpError, badRequest, notFound, sendError } from '../http';
 import { currentUser, requireAuth } from '../middleware/auth';
 import type { DocumentMeta } from '../repo';
+
+type ContextResponse = { chunks: ContextChunk[] };
 
 export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): DocumentDto {
   return {
@@ -92,7 +94,7 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     userId: string,
     rawDocId: string,
     rawChunkId: string
-  ): Promise<ChunkContext> {
+  ): Promise<ContextResponse> {
     const docId = idParam.safeParse(rawDocId);
     const chunkId = idParam.safeParse(rawChunkId);
     if (!docId.success || !chunkId.success) throw notFound('Passage not found');
@@ -100,18 +102,13 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const rows = doc ? await repos.chunks.getWithNeighbours(userId, docId.data, chunkId.data) : undefined;
     if (!doc || !rows) throw notFound('Passage not found');
     return {
-      documentId: doc.id,
-      documentName: doc.name,
-      version: doc.version,
       chunks: rows.map((c) => ({
         id: c.id,
-        documentId: c.documentId,
-        position: c.position,
-        page: c.page,
-        section: c.section,
+        page: c.page ?? 1,
+        ...(c.section ? { section: c.section } : {}),
         kind: c.kind,
         text: c.content,
-        cited: c.id === chunkId.data
+        isCited: c.id === chunkId.data
       }))
     };
   }
@@ -268,9 +265,9 @@ export function documentsRouter(deps: ResolvedDeps): Router {
   /** Source passage of a citation (user-scoped; foreign or removed chunks are 404). */
   router.get('/documents/:id/chunks/:chunkId', async (req, res) => {
     const found = await findChunkContext(currentUser(req).id, req.params.id, req.params.chunkId);
-    const cited = found.chunks.find((c) => c.cited);
+    const cited = found.chunks.find((c) => c.isCited);
     if (!cited) throw notFound('Passage not found');
-    const { cited: _cited, ...chunk } = cited;
+    const { isCited: _isCited, ...chunk } = cited;
     res.json(chunk);
   });
 

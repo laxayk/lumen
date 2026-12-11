@@ -16,6 +16,20 @@ import {
   vector
 } from 'drizzle-orm/pg-core';
 
+export interface StoredRefusal {
+  reason: 'no_relevant_passages' | 'unverified_citations' | 'model_declined';
+  threshold?: number;
+  closest: Array<{
+    documentId: string;
+    documentName: string;
+    version: number;
+    page: number;
+    section?: string;
+    snippet: string;
+    score: number;
+  }>;
+}
+
 /** Embedding size of multilingual-e5-small (decision D3). */
 export const EMBEDDING_DIMENSIONS = 384;
 
@@ -163,6 +177,15 @@ export const messages = pgTable(
     /** Cleared (empty string) when the answer's source document is deleted. */
     content: text('content').notNull(),
     model: text('model'),
+    /** Answer came from the fallback model. */
+    degraded: boolean('degraded').notNull().default(false),
+    /** Warning banner text (e.g. the aggregation caveat). */
+    caveat: text('caveat'),
+    /**
+     * Refusal details {reason, threshold, closest:[{documentId,documentName,version,page,section,snippet,score}]}.
+     * Snippets are document text: documents.delete scrubs entries of the deleted document.
+     */
+    refusal: jsonb('refusal').$type<StoredRefusal>(),
     createdAt: createdAt()
   },
   (t) => [
@@ -193,6 +216,11 @@ export const messageCitations = pgTable(
     docName: text('doc_name').notNull(),
     docVersion: integer('doc_version').notNull(),
     page: integer('page'),
+    /** Marker number shown in the answer text as [n]. */
+    n: integer('n').notNull().default(1),
+    section: text('section'),
+    /** Chunk text the quote came from (kept so old answers still highlight after a version swap). */
+    passage: text('passage'),
     /** Quoted snippet. Removed with the document (cascade). */
     quote: text('quote').notNull()
   },

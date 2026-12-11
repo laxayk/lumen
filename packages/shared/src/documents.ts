@@ -54,12 +54,3 @@ export const chunkSchema = z.object({
   text: z.string()
 });
 export type ChunkDto = z.infer<typeof chunkSchema>;
-
-/** Response of GET /documents/:id/chunks/:chunkId/context: neighbours in order, the cited one flagged. */
-export const chunkContextSchema = z.object({
-  documentId: z.string(),
-  documentName: z.string(),
-  version: z.number().int(),
-  chunks: z.array(chunkSchema.extend({ cited: z.boolean() }))
-});
-export type ChunkContext = z.infer<typeof chunkContextSchema>;

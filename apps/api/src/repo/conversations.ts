@@ -45,6 +45,28 @@ export function conversationsRepo(db: Db) {
         .where(eq(conversations.userId, userId))
         .orderBy(desc(conversations.createdAt));
     },
+    /** Replace the scope ([] = all documents). Every id must be the user's own document, else 404. */
+    async setScope(
+      userId: string,
+      id: string,
+      scopeDocumentIds: string[]
+    ): Promise<ConversationRow | undefined> {
+      const scope = [...new Set(scopeDocumentIds)];
+      if (scope.some((d) => !UUID.test(d))) throw notFound('Document not found');
+      if (scope.length > 0) {
+        const owned = await db
+          .select({ id: documents.id })
+          .from(documents)
+          .where(and(eq(documents.userId, userId), inArray(documents.id, scope)));
+        if (owned.length !== scope.length) throw notFound('Document not found');
+      }
+      const [row] = await db
+        .update(conversations)
+        .set({ scopeDocumentIds: scope })
+        .where(and(eq(conversations.userId, userId), eq(conversations.id, id)))
+        .returning();
+      return row;
+    },
     async rename(userId: string, id: string, title: string): Promise<ConversationRow | undefined> {
       const [row] = await db
         .update(conversations)

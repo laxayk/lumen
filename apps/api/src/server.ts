@@ -1,9 +1,10 @@
 import { createApp } from './app';
 import { EnvError, loadEnv } from './config';
 import { createDb, createSql, pingDb } from './db';
-import { embedPassages, loadTokenCounter } from './embed';
+import { embedPassages, embedQuery, loadTokenCounter } from './embed';
 import { IngestionWorker } from './jobs/ingestion-worker';
 import { createGuards } from './limits';
+import { createGroqClient } from './llm/groq';
 import { createLogger } from './logger';
 import { createRepos } from './repo';
 
@@ -34,6 +35,17 @@ function main(): void {
     checkDb: () => pingDb(sql),
     repos,
     ingestion: worker,
+    embedQuery,
+    // Without GROQ_API_KEY chat answers 503 llm_not_configured (uploads and the library still work).
+    ...(env.GROQ_API_KEY
+      ? {
+          llm: createGroqClient({
+            apiKey: env.GROQ_API_KEY,
+            mainModel: env.GROQ_MODEL_MAIN,
+            fastModel: env.GROQ_MODEL_FAST
+          })
+        }
+      : {}),
     guards: createGuards({
       uploadPerMin: env.RATE_UPLOAD_PER_MIN,
       chatPerMin: env.RATE_CHAT_PER_MIN,
