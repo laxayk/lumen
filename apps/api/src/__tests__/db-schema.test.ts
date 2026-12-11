@@ -100,17 +100,15 @@ describe('cascades', () => {
       .insert(messages)
       .values({ conversationId: conv!.id, userId: u!.id, role: 'assistant', content: 'a' })
       .returning();
-    await h.db
-      .insert(messageCitations)
-      .values({
-        messageId: m!.id,
-        userId: u!.id,
-        documentId: d!.id,
-        chunkId: c!.id,
-        docName: 'b',
-        docVersion: 1,
-        quote: 'q'
-      });
+    await h.db.insert(messageCitations).values({
+      messageId: m!.id,
+      userId: u!.id,
+      documentId: d!.id,
+      chunkId: c!.id,
+      docName: 'b',
+      docVersion: 1,
+      quote: 'q'
+    });
     await h.sql`delete from chunks where id = ${c!.id}`;
     const rows = await h.sql`select chunk_id from message_citations where user_id = ${u!.id}`;
     expect(rows).toHaveLength(1);
