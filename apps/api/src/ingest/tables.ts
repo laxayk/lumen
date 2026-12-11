@@ -101,6 +101,26 @@ function rowToCells(row: Line, bands: Band[]): string[] {
 
 const formatRow = (cells: string[]) => cells.map((c) => c.trim()).join(' | ');
 
+/** Key/value forms ("Name: | John | Date: | 2023") are not tables. */
+function looksLikeForm(rows: string[][]): boolean {
+  const withLabel = rows.filter((r) => r.some((c) => c.trim().endsWith(':'))).length;
+  return withLabel >= rows.length * 0.5;
+}
+
+/** Table-of-contents lines ("1. Introduction | 3", "Appendix A ..... 12") are not tables. */
+function looksLikeToc(rows: string[][]): boolean {
+  const toc = rows.filter((r) => {
+    const cells = r.map((c) => c.trim()).filter(Boolean);
+    if (cells.length !== 2) return false;
+    const [title = '', page = ''] = cells;
+    return (
+      /^\d{1,4}$/.test(page) &&
+      (/^(\d+(\.\d+)*\.?|[IVXLC]+\.|Chapter|Section|Appendix|Part)\b/i.test(title) || /\.{4,}/.test(title))
+    );
+  }).length;
+  return toc >= rows.length * 0.6;
+}
+
 interface Run {
   start: number;
   end: number; // exclusive
@@ -189,6 +209,10 @@ export function createTableAwareBuilder() {
         linesBefore <= 2 &&
         (lines[0]?.y ?? 0) > pageHeight * 0.5;
       if (tabularCount < MIN_TABLE_ROWS && !continuing) return; // stays prose
+      if (!continuing) {
+        const probe = rows.map((r) => rowToCells(r, bands));
+        if (looksLikeForm(probe) || looksLikeToc(probe)) return; // forms and TOCs stay prose
+      }
 
       if (run.start > cursor) {
         blocks.push({ kind: 'text', text: proseToText(lines.slice(cursor, run.start)) });

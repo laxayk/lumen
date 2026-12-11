@@ -23,3 +23,8 @@ Chunking
 - ~400-token chunks, 50-token overlap, hard cap 480 (model limit 512 incl. "passage: " prefix and special tokens).
 - Chunks never span pages or section changes. A table row is never split unless one row alone exceeds the cap.
 - Tables repeat the header in every chunk; no overlap for tables.
+
+Added after QA wave 1
+
+- Key/value forms (rows with `Label:` cells) and table-of-contents lines (`1. Introduction | 3`, dot leaders) are kept as prose, not tables.
+- Tables whose cells are long prose (contract clause tables, avg > 28 chars/cell) are still read as plain text without `|` separators, and wrapped continuation lines are not tied to their row. Distinguishing them from two-column prose needs layout cues we do not use yet.

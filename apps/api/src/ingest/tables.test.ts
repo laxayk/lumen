@@ -108,4 +108,32 @@ describe('table-aware extraction', () => {
     expect(chunks.length).toBeGreaterThan(2);
     for (const c of chunks) expect(c.text.split('\n')[0]).toBe(header);
   });
+
+  it('forms and tables of contents are not emitted as tables', async () => {
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const p = doc.addPage([595, 842]);
+    const form = [
+      ['Name:', 'John Smith', 'Date:', '2024-01-05'],
+      ['Address:', '12 High Street', 'Phone:', '555 0100'],
+      ['Email:', 'john@example.com', 'Ref:', 'A-77']
+    ];
+    form.forEach((r, i) =>
+      r.forEach((c, k) => p.drawText(c, { x: [50, 150, 330, 430][k]!, y: 780 - i * 18, size: 10, font }))
+    );
+    const toc = [
+      ['1. Introduction', '3'],
+      ['2. Scope of Work', '5'],
+      ['3. Payment Terms', '9'],
+      ['4. Termination', '12']
+    ];
+    toc.forEach((r, i) => {
+      p.drawText(r[0]!, { x: 50, y: 600 - i * 18, size: 10, font });
+      p.drawText(r[1]!, { x: 450, y: 600 - i * 18, size: 10, font });
+    });
+    const parsed = await parsePdf(new Uint8Array(await doc.save()));
+    expect(parsed.pages[0]!.blocks.map((b) => b.kind)).toEqual(['text']);
+    expect(parsed.pages[0]!.blocks[0]!.text).toContain('1. Introduction 3');
+  });
 });
