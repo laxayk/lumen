@@ -1,5 +1,5 @@
 import type { Logger } from 'pino';
-import { chunkDocument } from '../ingest/chunker';
+import { chunkDocumentAsync } from '../ingest/chunker';
 import { parsePdf } from '../ingest/pdf';
 import { parseDocx } from '../ingest/docx';
 import { parseMarkdown, parseTxt } from '../ingest/text';
@@ -212,7 +212,9 @@ export class IngestionWorker implements IngestionQueue {
     const countTokens = await this.counter;
     // embedPassages throws on blank text, so blank chunks are dropped here (same effect as
     // embed's filterEmbeddable) and vectors stay aligned with the remaining chunks.
-    const chunks: Chunk[] = chunkDocument(parsed, { countTokens }).filter((c) => c.text.trim().length > 0);
+    const chunks: Chunk[] = (await chunkDocumentAsync(parsed, { countTokens })).filter(
+      (c) => c.text.trim().length > 0
+    );
     if (chunks.length === 0) {
       throw new IngestError('empty', 'No readable text was found in this document.');
     }
