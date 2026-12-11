@@ -17,7 +17,9 @@ export function logCapture(level = 'trace') {
   return { logger: createLogger(level, sink), text: () => lines.join(''), lines };
 }
 
-export const silentLogger = createLogger('silent', new Writable({ write: (_c, _e, cb) => cb() }));
+export const silentLogger = process.env.QA2_DEBUG
+  ? createLogger('error')
+  : createLogger('silent', new Writable({ write: (_c, _e, cb) => cb() }));
 
 export function makeApp(repos: Repos, over: Partial<AppDeps> = {}) {
   return createApp({
