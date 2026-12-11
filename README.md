@@ -60,7 +60,7 @@ Checks: `npm run check` (typecheck, lint, tests). Database-backed tests need a s
 
 ### One command: `docker compose up`
 
-> **Unverified on the author's machine.** There is no Docker on the machine this was written on, so the Dockerfiles and `docker-compose.yml` have never been built or run. Expect to fix small things on first use; the first thing to check is `docker compose config` and `docker compose build`. Image size and first-start time have not been measured.
+> **Verified on one machine.** Built and run end to end on macOS (Apple Silicon, Docker engine 29 via Colima; `linux/arm64` images): `docker compose build` and `up` work, the API reports healthy with the model baked in (no download at runtime), and signup, upload, real Groq answers with citations, refusals and the library were exercised in Chrome against `http://localhost:3000`. Running it for real found and fixed two bugs that no test could see (the web container lacked `API_URL` at runtime, so every login bounced back to `/login`; and the session cookie was `Secure` over plain `http://localhost`). **Not verified:** `linux/amd64` images (Intel hosts, CI), a cold first build on a slow network, and Docker Desktop (only Colima was used). Measured: API image 3.1 GB (870 MB `node_modules` including dev dependencies, 130 MB baked model), web image 1.3 GB; idle memory about 0.8 GB for the API (up to about 1 GB while ingesting), 0.1 GB for the web app and 35 MB for the database.
 
 ```bash
 cp .env.example .env
@@ -69,7 +69,7 @@ docker compose up --build
 # open http://localhost:3000
 ```
 
-What it starts: `db` (`pgvector/pgvector:pg18`), `api` (migrations run on every start, then the server; healthcheck on `/health`) and `web` (Next.js; healthcheck on `/`). The embedding model is downloaded **while building the API image** (`apps/api/scripts/warm-model.ts`), so the running container never downloads anything. The API runs with `NODE_ENV=production`, so the session cookie is `Secure`; Chrome and Firefox accept that on `localhost`, Safari may not. Without `GROQ_API_KEY` the app starts, uploads work, and questions answer "AI service is not configured". Inside compose the database URL is overridden to host `db`, so the `DATABASE_URL` in `.env` (for local development) is ignored. The web image uses `next start` (not the standalone output, which would need a change in `next.config.ts`) and bakes `API_URL=http://api:4000` at build time. `docker compose up db` alone still gives a local Postgres for development.
+What it starts: `db` (`pgvector/pgvector:pg18`), `api` (migrations run on every start, then the server; healthcheck on `/health`) and `web` (Next.js; healthcheck on `/`). The embedding model is downloaded **while building the API image** (`apps/api/scripts/warm-model.ts`), so the running container never downloads anything. The API runs with `NODE_ENV=production`; the session cookie is marked `Secure` only when `WEB_ORIGIN` is `https://...`, so login works over plain `http://localhost` in every browser. Without `GROQ_API_KEY` the app starts, uploads work, and questions answer "AI service is not configured". Inside compose the database URL is overridden to host `db`, so the `DATABASE_URL` in `.env` (for local development) is ignored. The web image uses `next start` (not the standalone output, which would need a change in `next.config.ts`) and bakes `API_URL=http://api:4000` at build time. `docker compose up db` alone still gives a local Postgres for development.
 
 ### Evaluation
 

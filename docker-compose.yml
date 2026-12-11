@@ -1,7 +1,7 @@
 # One command: copy .env.example to .env, set GROQ_API_KEY, then
 #   docker compose up --build
 # Open http://localhost:3000. `docker compose up db` alone gives a local Postgres for development.
-# UNVERIFIED: written without Docker available on the author's machine.
+# Verified: built and run on macOS (Colima, linux/arm64). Not verified on linux/amd64.
 services:
   db:
     image: pgvector/pgvector:pg18

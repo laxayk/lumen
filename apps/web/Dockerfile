@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Lumen web (Next.js). Build context is the repository root:  docker build -f apps/web/Dockerfile .
-# UNVERIFIED: written without Docker available on the author's machine.
+# Verified: built and run on macOS (Colima, linux/arm64). Not verified on linux/amd64.
 #
 # Uses `next start` rather than the standalone output because enabling `output: 'standalone'`
 # means editing apps/web/next.config.ts. API_URL is read by next.config.ts when the rewrites are

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Lumen API. Build context is the repository root:  docker build -f apps/api/Dockerfile .
-# UNVERIFIED: written without Docker available on the author's machine.
+# Verified: built and run on macOS (Colima, linux/arm64). Not verified on linux/amd64.
 
 # ---- dependencies (API + shared workspaces only) ----
 FROM node:22-bookworm-slim AS deps
