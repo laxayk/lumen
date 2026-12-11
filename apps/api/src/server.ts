@@ -38,6 +38,7 @@ function main(): void {
     repos,
     ingestion: worker,
     embedQuery,
+    ...(env.GATE_MIN_COSINE !== undefined ? { gate: { minCosine: env.GATE_MIN_COSINE } } : {}),
     // Without GROQ_API_KEY chat answers 503 llm_not_configured (uploads and the library still work).
     ...(env.GROQ_API_KEY
       ? {
