@@ -64,3 +64,7 @@ How the build is organised when several AI agents work in parallel:
 - Re-read `../plan/BRIEF.md` before each epic. Keep `plan/PROMPTS.md` and `plan/AI_MISTAKES.md` updated as you go.
 - **A green build is not proof it works.** Visually check rendered UI and diagrams; run the isolation and leak tests, don't assume them.
 - Do not trust remembered library APIs or model names: check the installed version's types/docs.
+- **Test the contract between modules with real data, end to end.** A signal passed from one module to another (e.g. the gate's `keywordHit`) needs a test that exercises both sides; unit tests with constructed inputs hid a gate that refused nothing.
+- **Silent wrong output is worse than a clear error.** When parsing or retrieval is incomplete, record and surface what was skipped (e.g. `emptyPages`) instead of returning a confident result.
+- **Use one test database per agent** (`TEST_DATABASE_URL` must be set explicitly; the test setup refuses to run without it).
+- Check network access before assigning tickets that download models or packages.
