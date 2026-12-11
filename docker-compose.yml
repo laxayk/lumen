@@ -1,4 +1,4 @@
-# One command: copy .env.example to .env, set GROQ_API_KEY and SESSION_SECRET, then
+# One command: copy .env.example to .env, set GROQ_API_KEY, then
 #   docker compose up --build
 # Open http://localhost:3000. `docker compose up db` alone gives a local Postgres for development.
 # UNVERIFIED: written without Docker available on the author's machine.
@@ -31,7 +31,6 @@ services:
       # Overrides the localhost URL in .env: inside compose the database host is `db`.
       DATABASE_URL: postgres://postgres:postgres@db:5432/lumen
       WEB_ORIGIN: http://localhost:3000
-      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -hex 32)}
     depends_on:
       db:
         condition: service_healthy
