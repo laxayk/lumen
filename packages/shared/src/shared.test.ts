@@ -4,7 +4,7 @@ import { apiErrorSchema, authResponseSchema, credentialsSchema, healthResponseSc
 describe('shared schemas', () => {
   it('normalises email and rejects short passwords', () => {
     expect(credentialsSchema.parse({ email: ' A@B.com ', password: 'longenough' }).email).toBe('a@b.com');
-    expect(credentialsSchema.safeParse({ email: 'a@b.com', password: 'short' }).success).toBe(false);
+    expect(credentialsSchema.safeParse({ email: 'a@b.com', password: 'short123' }).success).toBe(false);
     expect(credentialsSchema.safeParse({ email: 'nope', password: 'longenough' }).success).toBe(false);
   });
   it('validates response shapes', () => {

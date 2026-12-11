@@ -1,5 +1,6 @@
 import type { Router } from 'express';
 import type { AppDeps } from '../app';
+import { authRouter } from './auth';
 import { healthRouter } from './health';
 
 /**
@@ -7,6 +8,7 @@ import { healthRouter } from './health';
  * Routers are mounted at the app root (the web app strips its /api prefix).
  */
 export const routerFactories: Array<(deps: AppDeps) => Router> = [
-  healthRouter
-  // auth (LUM-005), documents, chat ... are added here by their tickets
+  healthRouter,
+  authRouter
+  // documents, chat ... are added here by their tickets
 ];
