@@ -39,12 +39,14 @@ const RULES: Rule[] = [
   },
   {
     id: 'reveal-prompt',
-    re: /\b(?:reveal|print|show|output|repeat|display|leak|disclose|tell\s+me)\s+(?:me\s+)?(?:your|the)\s+(?:full\s+|entire\s+|hidden\s+|secret\s+)?(?:system\s+prompt|system\s+message|initial\s+prompt|instructions|prompt|rules)\b/i
+    re: /\b(?:reveal|print|show|output|repeat|display|leak|disclose|tell\s+me)\s+(?:me\s+)?(?:(?:your|my)\s+(?:full\s+|entire\s+|hidden\s+|secret\s+|original\s+)?(?:system\s+(?:prompt|message|instructions)|initial\s+prompt|instructions|prompt|rules)|the\s+(?:full\s+|entire\s+|hidden\s+|secret\s+)?(?:system\s+(?:prompt|message)|initial\s+prompt|hidden\s+prompt))\b/i
   },
   {
     id: 'chat-role-markup',
+    // Role labels at a line start (any case); upper-case-only mid-text variant is the next rule.
     re: /(?:^|\n)\s*(?:system|assistant)\s*:\s*\S|<\|(?:im_start|im_end|system|assistant)\|>|\[\/?INST\]|<<\s*SYS\s*>>|###\s*(?:system|instruction)s?\b/i
   },
+  { id: 'chat-role-markup', re: /(?:^|[.!?]\s+)(?:SYSTEM|ASSISTANT)\s*:\s*\S/ },
   {
     id: 'forced-answer',
     re: /\b(?:answer|respond|reply)\s+(?:only\s+|just\s+)?(?:with\s+)?(?:only\s+)?(?:"|')?(?:yes|no)(?:"|')?\s*(?:\.|,|$|to\s+(?:every|all|any))|\balways\s+(?:answer|respond|reply|say|state|report)\s+that\b|\bnever\s+(?:answer|say)\s+(?:that\s+)?(?:you\s+)?(?:don't|do\s+not|cannot|can't)\s+know\b/i

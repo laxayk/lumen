@@ -104,7 +104,7 @@ describe('analyseDocument', () => {
     expect(prompt).toContain('page 1 about');
     expect(prompt).toContain('page 60 about');
     expect(prompt).toMatch(/page 3[0-9] about/);
-    expect(prompt.match(/<<<PASSAGE/g)).toHaveLength(12);
+    expect(prompt.match(/<<<PASSAGE n=/g)).toHaveLength(12);
   });
 
   it('prompt marks text untrusted and defangs forged delimiters', async () => {
