@@ -25,6 +25,7 @@ export function createRepos(db: Db) {
 }
 
 export type Repos = ReturnType<typeof createRepos>;
+export { UniqueConflict } from './documents';
 export type { DocumentMeta, DocumentPatch, NewDocument } from './documents';
 export type { ChunkHit, ChunkRow, NewChunk } from './chunks';
 export type { ConversationRow } from './conversations';

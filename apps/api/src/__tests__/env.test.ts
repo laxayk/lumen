@@ -3,7 +3,6 @@ import { EnvError, parseEnv } from '../config/env';
 
 const valid = {
   DATABASE_URL: 'postgres://localhost:5432/x',
-  SESSION_SECRET: 'x'.repeat(32),
   WEB_ORIGIN: 'http://localhost:3000'
 };
 
@@ -28,30 +27,27 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...valid, DATABASE_URL: '' })).toThrow(/DATABASE_URL/);
   });
   it('rejects invalid values without echoing them', () => {
-    const secret = 'short-secret-value';
     try {
-      parseEnv({ ...valid, SESSION_SECRET: secret, PORT: 'abc' });
+      parseEnv({ ...valid, PORT: 'abcSECRETVAL', TRUST_PROXY: 'xSECRETVAL' });
       expect.unreachable();
     } catch (e) {
       const msg = (e as Error).message;
-      expect(msg).toContain('SESSION_SECRET');
       expect(msg).toContain('PORT');
-      expect(msg).not.toContain(secret);
+      expect(msg).toContain('TRUST_PROXY');
+      expect(msg).not.toContain('SECRETVAL');
     }
+  });
+  it('TRUST_PROXY is optional and a small integer; SESSION_SECRET is no longer read', () => {
+    expect(parseEnv(valid).TRUST_PROXY).toBeUndefined();
+    expect(parseEnv({ ...valid, TRUST_PROXY: '2' }).TRUST_PROXY).toBe(2);
+    expect(() => parseEnv({ ...valid, TRUST_PROXY: '99' })).toThrow(/TRUST_PROXY/);
+    expect(parseEnv({ ...valid, SESSION_SECRET: 'left-over-in-an-old-env-file' })).not.toHaveProperty(
+      'SESSION_SECRET'
+    );
   });
 });
 
 describe('parseEnv hardening', () => {
-  it('rejects the .env.example SESSION_SECRET placeholder in production only', () => {
-    const placeholder = 'change-me-to-a-long-random-string';
-    expect(() => parseEnv({ ...valid, NODE_ENV: 'production', SESSION_SECRET: placeholder })).toThrow(
-      /SESSION_SECRET/
-    );
-    expect(parseEnv({ ...valid, NODE_ENV: 'development', SESSION_SECRET: placeholder }).SESSION_SECRET).toBe(
-      placeholder
-    );
-    expect(parseEnv({ ...valid, NODE_ENV: 'production' }).NODE_ENV).toBe('production');
-  });
   it('never echoes invalid values, including enum, url and number fields', () => {
     try {
       parseEnv({
