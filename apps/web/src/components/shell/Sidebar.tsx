@@ -141,6 +141,11 @@ export function Sidebar({
             role="listitem"
             data-doc-name={d.name}
             className={`doc ${d.status}${d.id === activeDocId ? ' active' : ''}`}
+            // The whole card selects the document (the name button stays for keyboard users).
+            style={!d.uploading && d.status === 'ready' ? { cursor: 'pointer' } : undefined}
+            onClick={() => {
+              if (!d.uploading && d.status === 'ready') onSelectDoc(d.id);
+            }}
           >
             <div className="row">
               <div className="ico">
@@ -162,7 +167,7 @@ export function Sidebar({
                 </div>
               </div>
               {!d.uploading && (d.status === 'ready' || d.status === 'failed') && (
-                <div className="tools">
+                <div className="tools" onClick={(e) => e.stopPropagation()}>
                   {d.status === 'ready' && !d.updating && (
                     <button
                       type="button"

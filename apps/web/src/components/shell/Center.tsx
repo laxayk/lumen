@@ -96,21 +96,22 @@ export function Center({
             <span className="desktop-only">Only you can see this</span>
             <span className="mobile-only">Private</span>
           </Badge>
-          <button
-            type="button"
-            className="icon-btn desktop-only"
-            title="Show or hide sources panel (])"
-            aria-label="Show or hide sources panel"
-            aria-keyshortcuts="]"
-            aria-expanded={panel === 'open'}
-            aria-controls="sources-panel"
-            onClick={togglePanel}
-          >
-            <Icon name="panel" />
-          </button>
-          <button type="button" className="icon-btn desktop-only" title="More" aria-label="More" disabled>
-            <Icon name="moreh" />
-          </button>
+          {/* One control per state: this button collapses the panel; once collapsed, the rail on the
+              right (with its own icon) opens it again, so there are never two ways to open it. */}
+          {panel === 'open' && (
+            <button
+              type="button"
+              className="icon-btn desktop-only"
+              title="Hide sources panel (])"
+              aria-label="Show or hide sources panel"
+              aria-keyshortcuts="]"
+              aria-expanded
+              aria-controls="sources-panel"
+              onClick={togglePanel}
+            >
+              <Icon name="panel" />
+            </button>
+          )}
         </span>
       </div>
 
