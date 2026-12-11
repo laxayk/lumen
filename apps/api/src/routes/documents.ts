@@ -15,7 +15,7 @@ import type { ResolvedDeps } from '../app';
 import { detectFileType, extensionOf } from '../documents/file-type';
 import { HttpError, badRequest, notFound, sendError } from '../http';
 import { currentUser, requireAuth } from '../middleware/auth';
-import type { DocumentMeta } from '../repo';
+import { UniqueConflict, type DocumentMeta } from '../repo';
 
 type ContextResponse = { chunks: ContextChunk[] };
 
@@ -37,15 +37,33 @@ export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): Doc
   };
 }
 
-/** Multer decodes filenames as latin1; browsers send UTF-8. Also strip paths and control chars. */
+// Controls, zero-width and bidirectional override/isolate characters (used to disguise extensions).
+const INVISIBLE = new Set([
+  0x061c, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d,
+  0x202e, 0x2060, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff
+]);
+const MAX_NAME = 200;
+
+/**
+ * Multer decodes filenames as latin1; browsers send UTF-8. Strips paths, control and bidi
+ * characters, and truncates the stem (never the extension) to MAX_NAME.
+ */
 export function cleanFileName(raw: string): string {
   const decoded = Buffer.from(raw, 'latin1').toString('utf8');
   const base = decoded.split(/[\\/]/).pop() ?? '';
-  const printable = [...base].filter((ch) => {
-    const code = ch.codePointAt(0) ?? 0;
-    return code > 0x1f && code !== 0x7f;
-  });
-  return printable.join('').trim().slice(0, 200);
+  const printable = [...base]
+    .filter((ch) => {
+      const code = ch.codePointAt(0) ?? 0;
+      return code > 0x1f && !(code >= 0x7f && code <= 0x9f) && !INVISIBLE.has(code);
+    })
+    .join('')
+    .trim();
+  const chars = [...printable];
+  if (chars.length <= MAX_NAME) return printable;
+  const dot = printable.lastIndexOf('.');
+  const ext = dot > 0 && printable.length - dot <= 10 ? printable.slice(dot) : '';
+  const stem = [...printable.slice(0, ext ? dot : printable.length)];
+  return `${stem.slice(0, MAX_NAME - [...ext].length).join('')}${ext}`;
 }
 
 const uploader = multer({
@@ -150,14 +168,36 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     version: number,
     res: Response
   ): Promise<void> {
-    const doc = await repos.documents.create(userId, {
-      name,
-      sha256: v.sha256,
-      mime: v.type.mime,
-      size: v.file.size,
-      file: v.file.buffer,
-      version
-    });
+    let doc;
+    try {
+      doc = await repos.documents.create(userId, {
+        name,
+        sha256: v.sha256,
+        mime: v.type.mime,
+        size: v.file.size,
+        file: v.file.buffer,
+        version
+      });
+    } catch (err) {
+      if (!(err instanceof UniqueConflict)) throw err;
+      // Lost a race with a concurrent upload: answer exactly as the sequential check would have.
+      const same = await repos.documents.findBySha256(userId, v.sha256);
+      if (same && same.status !== 'failed' && (same.isCurrent || same.status === 'processing')) {
+        throw new HttpError(
+          409,
+          'duplicate',
+          `This exact file is already uploaded as "${same.name}"`,
+          same.id
+        );
+      }
+      const clash = await repos.documents.findLatestByName(userId, name);
+      throw new HttpError(
+        409,
+        'replace_required',
+        `A document named "${name}" already exists with different content. Replace it to upload a new version.`,
+        clash?.id
+      );
+    }
     try {
       await ingestion.enqueue(userId, doc.id);
     } catch {

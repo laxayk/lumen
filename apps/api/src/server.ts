@@ -2,6 +2,7 @@ import { createApp } from './app';
 import { EnvError, loadEnv } from './config';
 import { createDb, createSql, pingDb } from './db';
 import { embedPassages, embedQuery, loadTokenCounter } from './embed';
+import { startSessionPurge } from './jobs/session-purge';
 import { IngestionWorker } from './jobs/ingestion-worker';
 import { createGuards } from './limits';
 import { createGroqClient } from './llm/groq';
@@ -22,6 +23,7 @@ function main(): void {
   const logger = createLogger(env.LOG_LEVEL);
   const sql = createSql(env.DATABASE_URL);
   const repos = createRepos(createDb(sql));
+  startSessionPurge(repos, logger);
   const worker = new IngestionWorker({
     repos,
     logger,
