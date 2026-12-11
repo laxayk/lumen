@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { Conversation } from '@lumen/shared';
 import { authApi, type User } from '@/lib/api';
-import type { MockDoc } from '@/lib/mock/workspace';
+import { docMeta, type LibDoc } from '@/lib/library-model';
 import { displayNameFromEmail, initialsFromEmail } from '@/lib/validation';
 import { Icon } from '../Icon';
 import { ThemeToggle } from '../ThemeToggle';
@@ -13,16 +13,21 @@ import { Badge, SpotCard } from '../ui';
 export function Sidebar({
   user,
   docs,
+  loaded,
   activeDocId,
   onSelectDoc,
   conversations,
   activeConversationId,
   onOpenConversation,
   onDeleteConversation,
-  onNewChat
+  onNewChat,
+  onPickFiles,
+  onReplace,
+  onDelete
 }: {
   user: User;
-  docs: MockDoc[];
+  docs: LibDoc[];
+  loaded: boolean;
   activeDocId: string | null;
   onSelectDoc: (id: string) => void;
   conversations: Conversation[];
@@ -30,6 +35,9 @@ export function Sidebar({
   onOpenConversation: (id: string) => void;
   onDeleteConversation: (id: string) => void;
   onNewChat: () => void;
+  onPickFiles: () => void;
+  onReplace: (doc: LibDoc) => void;
+  onDelete: (doc: LibDoc) => void;
 }) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -62,8 +70,13 @@ export function Sidebar({
         </kbd>
       </button>
 
-      {/* Upload is wired in a later ticket; this is the visual drop target only. */}
-      <div className="dropzone" aria-disabled="true">
+      <button
+        type="button"
+        className="dropzone"
+        onClick={onPickFiles}
+        aria-label="Add documents: drop files or click to browse"
+        style={{ textAlign: 'left' }}
+      >
         <div className="orbmini">
           <Icon name="upload" />
         </div>
@@ -72,7 +85,7 @@ export function Sidebar({
           <br />
           PDF, DOCX, TXT, MD · up to 10 MB
         </div>
-      </div>
+      </button>
 
       {conversations.length > 0 && (
         <>
@@ -109,39 +122,42 @@ export function Sidebar({
         <span>Library</span>
         <span>{docs.length}</span>
       </div>
-      <div className="doclist" role="list">
+      <div className="doclist" role="list" aria-busy={!loaded}>
         {docs.map((d) => (
           <SpotCard
             key={d.id}
             role="listitem"
+            data-doc-name={d.name}
             className={`doc ${d.status}${d.id === activeDocId ? ' active' : ''}`}
           >
             <div className="row">
               <div className="ico">
-                <Icon name={d.icon} />
+                <Icon name={d.status === 'failed' ? 'alert' : 'file'} />
               </div>
               <div style={{ minWidth: 0 }}>
                 <button
                   type="button"
                   className="name block max-w-full text-left"
+                  title={d.name}
+                  disabled={d.uploading || d.status !== 'ready'}
                   onClick={() => onSelectDoc(d.id)}
                   aria-current={d.id === activeDocId ? 'true' : undefined}
                 >
                   {d.name}
                 </button>
                 <div className="meta" style={d.status === 'failed' ? { color: 'var(--bad)' } : undefined}>
-                  {d.meta}
+                  {docMeta(d)}
                 </div>
               </div>
-              {(d.canReplace || d.status === 'failed') && (
+              {!d.uploading && (d.status === 'ready' || d.status === 'failed') && (
                 <div className="tools">
-                  {d.canReplace && (
+                  {d.status === 'ready' && !d.updating && (
                     <button
                       type="button"
                       className="icon-btn"
                       title="Replace with new version"
                       aria-label={`Replace ${d.name} with a new version`}
-                      disabled
+                      onClick={() => onReplace(d)}
                     >
                       <Icon name="refresh" />
                     </button>
@@ -150,33 +166,64 @@ export function Sidebar({
                     type="button"
                     className="icon-btn"
                     title={d.status === 'failed' ? 'Remove' : 'Delete'}
-                    aria-label={`Delete ${d.name}`}
-                    disabled
+                    aria-label={`${d.status === 'failed' ? 'Remove' : 'Delete'} ${d.name}`}
+                    onClick={() => onDelete(d)}
                   >
                     <Icon name="trash" />
                   </button>
                 </div>
               )}
             </div>
-            {d.progress !== undefined && (
+            {d.status === 'processing' && d.progressPct !== null && (
               <div
                 className="progress"
                 role="progressbar"
-                aria-valuenow={d.progress}
+                aria-valuenow={d.progressPct}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label={`Processing ${d.name}`}
               >
-                <i style={{ width: `${d.progress}%` }} />
+                <i style={{ width: `${d.progressPct}%` }} />
               </div>
             )}
-            {d.badges.length > 0 && (
+            {d.status === 'ready' && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {d.badges.map((b) => (
-                  <Badge key={b.label} tone={b.tone} dot={b.dot} icon={b.icon}>
-                    {b.label}
-                  </Badge>
-                ))}
+                <Badge tone="good" dot>
+                  Ready
+                </Badge>
+                {d.version > 1 && <Badge tone="v">v{d.version}</Badge>}
+              </div>
+            )}
+            {d.updating && (
+              <>
+                <div className="doc-note" style={{ color: 'var(--violet)' }}>
+                  <Icon name="refresh" style={{ marginTop: 2 }} />
+                  <span>
+                    Updating to v{d.updating.version}
+                    {d.updating.label ? ` · ${d.updating.label}` : ''}
+                  </span>
+                </div>
+                {d.updating.pct !== null && (
+                  <div
+                    className="progress"
+                    role="progressbar"
+                    aria-valuenow={d.updating.pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`Updating ${d.name}`}
+                  >
+                    <i style={{ width: `${d.updating.pct}%` }} />
+                  </div>
+                )}
+              </>
+            )}
+            {d.failedUpdate && (
+              <div className="doc-note" style={{ color: 'var(--warn)' }}>
+                <Icon name="alert" style={{ marginTop: 2 }} />
+                <span>
+                  v{d.failedUpdate.version} couldn&apos;t be processed: {d.failedUpdate.error} v{d.version} is
+                  still current.
+                </span>
               </div>
             )}
           </SpotCard>

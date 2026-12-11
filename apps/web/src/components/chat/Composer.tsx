@@ -1,7 +1,7 @@
 'use client';
 import { MAX_QUESTION_LENGTH } from '@lumen/shared';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { MockDoc } from '@/lib/mock/workspace';
+import type { LibDoc } from '@/lib/library-model';
 import { Icon } from '../Icon';
 import { ScopeMenu } from './ScopeMenu';
 
@@ -18,7 +18,7 @@ export function Composer({
   busy: boolean;
   placeholder: string;
   scope: string[] | null;
-  docs: MockDoc[];
+  docs: LibDoc[];
   onScope: (s: string[] | null) => void;
   onSend: (text: string) => void;
 }) {

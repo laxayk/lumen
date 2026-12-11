@@ -2,10 +2,12 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@/lib/api';
-import { MOCK_DOCS } from '@/lib/mock/workspace';
+import { useLibrary } from '@/lib/use-library';
+import { DeleteDialog, ReplaceDialog, ToastView } from '../library/Dialogs';
 import { getPanel, setPanel } from '@/lib/panel-store';
 import { useChat } from '@/lib/use-chat';
 import { useSummary } from '@/lib/use-summary';
+import type { LibDoc } from '@/lib/library-model';
 import type { Lit } from '../chat/Thread';
 import { Center } from './Center';
 import { Sidebar } from './Sidebar';
@@ -20,9 +22,12 @@ export function AppShell({ user }: { user: User }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  // MOCK LAYER: ?demo=1 supplies the sample library (see lib/mock/workspace.ts) until the library ticket.
-  const demo = params.get('demo') === '1';
-  const docs = useMemo(() => (demo ? MOCK_DOCS : []), [demo]);
+  const library = useLibrary();
+  const docs = library.items;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const replaceInput = useRef<HTMLInputElement>(null);
+  const replaceTarget = useRef<LibDoc | null>(null);
+  const [dragging, setDragging] = useState(false);
 
   const paramsRef = useRef(params);
   paramsRef.current = params;
@@ -86,6 +91,56 @@ export function AppShell({ user }: { user: User }) {
     });
   }, [lit]);
 
+  // Page-wide drag and drop: the veil shows while files are dragged anywhere over the window.
+  const dialogOpen = library.replaceReq !== null || library.deleteReq !== null;
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth++;
+      if (!dialogOpen) setDragging(true);
+    };
+    const over = (e: DragEvent) => {
+      if (hasFiles(e)) e.preventDefault();
+    };
+    const leave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      if (!dialogOpen) void library.addFiles([...(e.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+    };
+  }, [dialogOpen, library]);
+
+  // Scope and selection only ever point at documents that still exist (ids change when a version is replaced).
+  const idsKey = docs.map((d) => d.id).join(',');
+  useEffect(() => {
+    if (!library.loaded) return;
+    const ids = new Set(docs.map((d) => d.id));
+    if (activeDocId && !ids.has(activeDocId)) setActiveDocId(null);
+    if (chat.scope) {
+      const kept = chat.scope.filter((id) => ids.has(id));
+      if (kept.length !== chat.scope.length) chat.setScope(kept.length ? kept : null);
+    }
+  }, [idsKey, library.loaded]);
+
   // `]` toggles the right panel (not while typing, not with modifiers).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -137,6 +192,7 @@ export function AppShell({ user }: { user: User }) {
       <Sidebar
         user={user}
         docs={docs}
+        loaded={library.loaded}
         activeDocId={activeDocId}
         onSelectDoc={selectDoc}
         conversations={chat.conversations}
@@ -144,6 +200,12 @@ export function AppShell({ user }: { user: User }) {
         onOpenConversation={(id) => void chat.open(id)}
         onDeleteConversation={(id) => void chat.remove(id)}
         onNewChat={chat.newChat}
+        onPickFiles={() => fileInput.current?.click()}
+        onReplace={(d) => {
+          replaceTarget.current = d;
+          replaceInput.current?.click();
+        }}
+        onDelete={library.askDelete}
       />
       <Center
         docs={docs}
@@ -169,6 +231,8 @@ export function AppShell({ user }: { user: User }) {
         onSearchOnly={searchOnly}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onPickFiles={() => fileInput.current?.click()}
+        veil={dragging}
       />
       <SourcesPanel
         tab={tab}
@@ -182,6 +246,49 @@ export function AppShell({ user }: { user: User }) {
         onRetrySummary={() => void summary.retry()}
         onAsk={askScoped}
       />
+      <input
+        ref={fileInput}
+        type="file"
+        hidden
+        multiple
+        accept=".pdf,.docx,.txt,.md"
+        aria-label="Choose documents to upload"
+        data-testid="file-input"
+        onChange={(e) => {
+          void library.addFiles([...(e.target.files ?? [])]);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={replaceInput}
+        type="file"
+        hidden
+        accept=".pdf,.docx,.txt,.md"
+        aria-label="Choose the new version"
+        data-testid="replace-input"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file && replaceTarget.current) library.askReplace(replaceTarget.current, file);
+          e.target.value = '';
+        }}
+      />
+      {library.replaceReq && (
+        <ReplaceDialog
+          req={library.replaceReq}
+          busy={library.dialogBusy}
+          onConfirm={(mode) => void library.confirmReplace(mode)}
+          onCancel={library.cancelReplace}
+        />
+      )}
+      {library.deleteReq && (
+        <DeleteDialog
+          doc={library.deleteReq}
+          busy={library.dialogBusy}
+          onConfirm={() => void library.confirmDelete()}
+          onCancel={library.cancelDelete}
+        />
+      )}
+      <ToastView toast={library.toast} onDismiss={library.dismissToast} />
     </div>
   );
 }
