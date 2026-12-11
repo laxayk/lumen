@@ -3,7 +3,7 @@ import type { RetrievedChunk } from './types';
 
 export const VECTOR_TOP_K = 20;
 export const TEXT_TOP_K = 20;
-export const FINAL_TOP_K = 8;
+export const FINAL_TOP_K = 6;
 /** Reciprocal rank fusion constant (the usual default). */
 const RRF_K = 60;
 

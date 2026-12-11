@@ -151,14 +151,14 @@ describe('retrieve (hybrid)', () => {
     expect(v1.id).not.toBe(v2.id);
   });
 
-  it('returns at most 8 and handles empty or punctuation-only queries', async () => {
+  it('returns at most FINAL_TOP_K (6) and handles empty or punctuation-only queries', async () => {
     const rows = Array.from({ length: 30 }, (_, i) => ({
       content: `bulk item number ${i} alpha`,
       embedding: tilted(130, 0.99 - i * 0.001)
     }));
     await addDoc(t.a.id, 'bulk.pdf', rows);
     const hits = await retrieve(t.repos, async () => axisVector(130), t.a.id, 'alpha');
-    expect(hits).toHaveLength(8);
+    expect(hits).toHaveLength(6);
     expect(await retrieve(t.repos, embed, t.a.id, '   ')).toEqual([]);
     expect(Array.isArray(await retrieve(t.repos, embed, t.a.id, '?!'))).toBe(true);
   });
