@@ -136,4 +136,30 @@ describe('table-aware extraction', () => {
     expect(parsed.pages[0]!.blocks.map((b) => b.kind)).toEqual(['text']);
     expect(parsed.pages[0]!.blocks[0]!.text).toContain('1. Introduction 3');
   });
+
+  it('running headers and footers are dropped and do not split or pollute tables', async () => {
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const xs = [50, 200, 300, 400];
+    for (let pg = 1; pg <= 5; pg++) {
+      const p = doc.addPage([595, 842]);
+      p.drawText('ACME Corp Confidential', { x: 50, y: 815, size: 9, font });
+      p.drawText(`Page ${pg} of 5`, { x: 250, y: 30, size: 9, font });
+      [
+        'Item | Qty | Price | Total',
+        ...[1, 2, 3, 4].map((r) => `P${pg}R${r} | ${r} | 1.50 | ${r * 1.5}`)
+      ].forEach((row, i) =>
+        row.split(' | ').forEach((c, k) => p.drawText(c, { x: xs[k]!, y: 700 - i * 18, size: 10, font }))
+      );
+    }
+    const parsed = await parsePdf(new Uint8Array(await doc.save()));
+    const all = parsed.pages.flatMap((p) => p.blocks.map((b) => b.text)).join('\n');
+    expect(all).not.toContain('ACME');
+    expect(all).not.toMatch(/Page \d of 5/);
+    for (const p of parsed.pages) {
+      expect(p.blocks.map((b) => b.kind)).toEqual(['table']);
+      expect(p.blocks[0]!.text.split('\n')).toHaveLength(5);
+    }
+  });
 });

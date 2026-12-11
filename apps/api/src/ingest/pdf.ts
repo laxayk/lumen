@@ -5,7 +5,8 @@
  */
 import { buildLines } from './lines.js';
 import { createTableAwareBuilder } from './tables.js';
-import { MSG, readPdfPages, visibleChars, type PdfItem } from './pdf-items.js';
+import { stripRunningLines } from './running-lines.js';
+import { MSG, readPdfPages, visibleChars, type PdfItem, type RawPage } from './pdf-items.js';
 import { IngestError, type Block, type ParsedDocument, type Page } from './types.js';
 
 /** A document averaging fewer visible characters per page than this has no usable text layer. */
@@ -42,7 +43,10 @@ export async function parsePdf(data: Uint8Array, options: ParsePdfOptions = {}):
   const lowConfidencePages: number[] = [];
   let rotatedTotal = 0;
   let scannedPages = 0;
-  for await (const raw of readPdfPages(data)) {
+  const raws: RawPage[] = [];
+  for await (const raw of readPdfPages(data)) raws.push(raw);
+  stripRunningLines(raws);
+  for (const raw of raws) {
     numPages++;
     totalChars += visibleChars(raw.items);
     anyImages ||= raw.hasImages;

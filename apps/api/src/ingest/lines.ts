@@ -15,6 +15,8 @@ export interface Line {
   y: number;
   height: number;
   segments: Segment[];
+  /** The pdf.js items this line was built from (lets callers remove a whole line). */
+  items: PdfItem[];
 }
 
 const CELL_GAP_EM = 1.2;
@@ -66,7 +68,8 @@ export function buildLines(items: PdfItem[]): Line[] {
     return {
       y: row[0]?.y ?? 0,
       height: h,
-      segments: segments.filter((s) => s.text !== '')
+      segments: segments.filter((s) => s.text !== ''),
+      items: row
     };
   });
 }
