@@ -32,3 +32,29 @@ Ingest time: 2.6 s (contract), 9.7 s (55 p), 21.8 s (59 p), 12.3 s (51 p), 66 s 
 
 - IRS Pub 15 is two-column: the table detector (fixed in wave 1) still merges prose from the neighbouring column into table rows (e.g. `for nonpayroll liabilities are the same as discussed next, | July 1, 2024, | ...`). The wage-base row remains intact and quotable, but such rows are noisy.
 - Fed report: 8 of 222 pages had no text (images) and are recorded in `emptyPages`.
+
+## Update: re-run with the fixed keyword signal and `minCosine` 0.84
+
+Same corpus and cases, re-ingested with the new chunker (heading merge, table captions), real embedder, gate default 0.84, production keyword rule now "at least two distinct non-stop-word query terms in a chunk" (it matches the "strict keyword" column of the first run). LLM was again the **fake extractive model**, so only the retrieval/gate numbers are meaningful.
+
+| Measure                                                        | Result                                                                                                                             |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Best cosine, answerable questions (n=11)                       | 0.837 to 0.892                                                                                                                     |
+| Best cosine, unanswerable (n=7)                                | 0.784 to 0.849                                                                                                                     |
+| Gate pass, answerable (cosine >= 0.84 OR keyword hit)          | 100% (11/11)                                                                                                                       |
+| Unanswerable blocked by the gate                               | 57% (4/7): `nist-4`, `gg-3`, `gen-1`, `gen-2`                                                                                      |
+| Unanswerable that still pass the gate (topical near-misses)    | `csa-4`, `fed-2`, `p15-5` (cosine 0.80 to 0.85, keyword hit true)                                                                  |
+| Unanswerable refused end to end (gate + fake model + verifier) | 86% (6/7); the miss is the hard negative `p15-5` ("2015 wage base" answered with a verbatim but irrelevant line by the fake model) |
+| Answers whose citations all verify in-chunk                    | 100% (12/12)                                                                                                                       |
+| Aggregation (D7)                                               | refused or listed rows with caveat: 1/1                                                                                            |
+| "Answered correctly" (needs real LLM)                          | 3/12 with the fake model: not a quality measure                                                                                    |
+
+Gate-only sweep with the production rule: T1 0.84 to 0.90 all give 100% answerable / 57% unanswerable blocked (the keyword path decides); below 0.83 fewer unanswerable are blocked (29% at 0.82, 14% at 0.80). Cosine only: 0.84 gives 82% / 86%, 0.85 gives 82% / 100%.
+
+### QA 1's independent distribution (their own documents)
+
+Relevant questions: minimum 0.78, median 0.87. Unrelated questions: maximum 0.83. Junk or chit-chat ("hi", "?", "ok thanks"): 0.84 to 0.88, i.e. inside the relevant band, which no threshold can separate. Those are now refused before retrieval by `isTooShortQuestion` (no embedding, no LLM call).
+
+### Recommended default
+
+**Keep `minCosine = 0.84` with the fixed keyword signal.** Reasons: unrelated questions top out at 0.83 in both data sets, relevant ones start at 0.78 to 0.84 so a higher cosine-only threshold would refuse real questions (cosine-only 0.85 refused 18% of ours), and the keyword path rescues relevant questions that score just under 0.84. Topical near-misses (right subject, absent fact) cannot be separated by cosine at all (0.80 to 0.85); they depend on the model answering `answerable:false` and on citation and answer-support verification. No change to the default is warranted by this data, but the eval must be re-run with a real Groq key (answered/refused rates, hard negatives) before the number is called final.
