@@ -1,4 +1,4 @@
-import { and, desc, eq, getTableColumns, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, gt, inArray, ne, sql } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { chunks, conversations, documents, messageCitations, messages } from '../db/schema';
 
@@ -92,17 +92,42 @@ export function documentsRepo(db: Db) {
         .where(and(eq(documents.userId, userId), eq(documents.status, 'processing')));
     },
     /**
+     * System-level (all users): ids of documents stuck in 'processing'. Used ONLY by the boot-time
+     * recovery in jobs/ to re-queue interrupted ingestions; never reachable from a route.
+     */
+    async listAllProcessing(): Promise<Array<{ id: string; userId: string }>> {
+      return db
+        .select({ id: documents.id, userId: documents.userId })
+        .from(documents)
+        .where(eq(documents.status, 'processing'));
+    },
+    /**
      * Atomic version swap (one transaction): older versions of the same name lose their chunks
      * and file and stop being current; the new version and its chunks become current and ready.
      */
     async activateVersion(userId: string, id: string): Promise<DocumentMeta | undefined> {
       return db.transaction(async (tx) => {
         const [target] = await tx
-          .select({ name: documents.name })
+          .select({ name: documents.name, version: documents.version })
           .from(documents)
           .where(and(eq(documents.userId, userId), eq(documents.id, id)))
           .limit(1);
         if (!target) return undefined;
+        // Refuse a stale activation (e.g. a re-queued job for an old version): a newer, non-failed
+        // version of the same name exists, and activating this one would destroy it.
+        const [newer] = await tx
+          .select({ id: documents.id })
+          .from(documents)
+          .where(
+            and(
+              eq(documents.userId, userId),
+              eq(documents.name, target.name),
+              gt(documents.version, target.version),
+              ne(documents.status, 'failed')
+            )
+          )
+          .limit(1);
+        if (newer) return undefined;
         const older = await tx
           .select({ id: documents.id })
           .from(documents)
@@ -164,6 +189,17 @@ export function documentsRepo(db: Db) {
             .set({ title: 'Untitled' })
             .where(and(eq(conversations.userId, userId), inArray(conversations.id, convIds)));
         }
+        // Refusal messages keep "closest passage" snippets of document text: drop this document's.
+        const idList = sql.join(
+          ids.map((i) => sql`${i}`),
+          sql`, `
+        );
+        await tx.execute(sql`
+          update messages set refusal = jsonb_set(
+            refusal, '{closest}',
+            coalesce((select jsonb_agg(e) from jsonb_array_elements(refusal->'closest') e
+                      where (e->>'documentId') not in (${idList})), '[]'::jsonb))
+          where user_id = ${userId} and refusal is not null`);
         for (const docId of ids) {
           await tx
             .update(conversations)

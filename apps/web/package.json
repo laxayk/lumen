@@ -12,6 +12,7 @@
     "mock-api": "node scripts/mock-api.mjs"
   },
   "dependencies": {
+    "@lumen/shared": "^0.1.0",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

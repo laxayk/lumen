@@ -38,6 +38,7 @@ TypeScript everywhere. `apps/web` Next.js (App Router) + Tailwind. `apps/api` Ex
 - `main` is protected by convention: only merge from `develop` when a milestone is stable.
 - Work on `develop`, or `feature/LUM-xxx-short-name` / `bugfix/...` branches off `develop`, merged with `--no-ff`.
 - **Commits are authored by the repository owner only.** Never add `Co-Authored-By` or "Generated with" lines. Check `git log -1 --format=%an,%ae%n%B` if unsure.
+- **Remote:** `origin` is the private GitHub repo `laxayk/lumen`. The lead pushes `main`, `develop` and every ticket/bugfix/qa branch after every merge or batch of agent reports (`../plan/tools/sync-remote.sh`), so GitHub always mirrors local. Agents still never push.
 - Small commits; suggested message per ticket is in `../plan/backlog/tasks/LUM-xxx.md` (Conventional Commits style).
 
 ## Definition of done (per ticket)

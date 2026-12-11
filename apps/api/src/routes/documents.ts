@@ -3,14 +3,23 @@ import { Router, type NextFunction, type Request, type RequestHandler, type Resp
 import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import { z } from 'zod';
-import { DOCUMENT_MAX_BYTES, type DocumentDto, type DocumentList, type UploadResponse } from '@lumen/shared';
+import {
+  DOCUMENT_MAX_BYTES,
+  type ContextChunk,
+  type DocumentDto,
+  type DocumentProgress,
+  type DocumentList,
+  type UploadResponse
+} from '@lumen/shared';
 import type { ResolvedDeps } from '../app';
-import { detectFileType } from '../documents/file-type';
+import { detectFileType, extensionOf } from '../documents/file-type';
 import { HttpError, badRequest, notFound, sendError } from '../http';
 import { currentUser, requireAuth } from '../middleware/auth';
 import type { DocumentMeta } from '../repo';
 
-export function toDocumentDto(d: DocumentMeta): DocumentDto {
+type ContextResponse = { chunks: ContextChunk[] };
+
+export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): DocumentDto {
   return {
     id: d.id,
     name: d.name,
@@ -23,7 +32,8 @@ export function toDocumentDto(d: DocumentMeta): DocumentDto {
     pages: d.pages,
     summary: d.summary,
     suggestedQuestions: d.suggestedQuestions,
-    createdAt: d.createdAt.toISOString()
+    createdAt: d.createdAt.toISOString(),
+    progress: d.status === 'processing' ? (progress ?? null) : null
   };
 }
 
@@ -68,24 +78,46 @@ export function documentsRouter(deps: ResolvedDeps): Router {
 
   const uploadLimiter = rateLimit({
     windowMs: deps.uploadRateLimit?.windowMs ?? 60_000,
-    limit: deps.uploadRateLimit?.limit ?? 20,
+    limit: deps.uploadRateLimit?.limit ?? deps.guards.config.uploadPerMin,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     // Per user (runs after requireAuth), not per IP.
     keyGenerator: (req) => req.user?.id ?? 'anonymous',
     validate: { keyGeneratorIpFallback: false },
-    handler: (_req, res) => sendError(res, 429, 'rate_limited', 'Too many uploads, try again in a minute')
+    handler: (_req, res) =>
+      sendError(res, 429, 'rate_limited', 'Too many uploads, try again in a minute', undefined, 60)
   });
 
   router.use('/documents', requireAuth(repos));
 
-  router.post('/documents', uploadLimiter, parseUpload, async (req, res) => {
-    const user = currentUser(req);
-    const file = req.file;
+  async function findChunkContext(
+    userId: string,
+    rawDocId: string,
+    rawChunkId: string
+  ): Promise<ContextResponse> {
+    const docId = idParam.safeParse(rawDocId);
+    const chunkId = idParam.safeParse(rawChunkId);
+    if (!docId.success || !chunkId.success) throw notFound('Passage not found');
+    const doc = await repos.documents.get(userId, docId.data);
+    const rows = doc ? await repos.chunks.getWithNeighbours(userId, docId.data, chunkId.data) : undefined;
+    if (!doc || !rows) throw notFound('Passage not found');
+    return {
+      chunks: rows.map((c) => ({
+        id: c.id,
+        page: c.page ?? 1,
+        ...(c.section ? { section: c.section } : {}),
+        kind: c.kind,
+        text: c.content,
+        isCited: c.id === chunkId.data
+      }))
+    };
+  }
+
+  /** Validate the uploaded file: name, magic bytes, per-user duplicate content. */
+  async function checkUpload(userId: string, file: Express.Multer.File | undefined) {
     if (!file) throw badRequest('Attach a file in the "file" field', 'file_required');
     const name = cleanFileName(file.originalname);
     if (!name) throw badRequest('The file needs a name', 'invalid_upload');
-
     const type = detectFileType(name, file.buffer);
     if (!type) {
       throw new HttpError(
@@ -94,9 +126,8 @@ export function documentsRouter(deps: ResolvedDeps): Router {
         'Unsupported or corrupt file. Upload a PDF, DOCX, TXT or MD file whose contents match its extension.'
       );
     }
-
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
-    const sameContent = await repos.documents.findBySha256(user.id, sha256);
+    const sameContent = await repos.documents.findBySha256(userId, sha256);
     if (
       sameContent &&
       sameContent.status !== 'failed' &&
@@ -109,30 +140,28 @@ export function documentsRouter(deps: ResolvedDeps): Router {
         sameContent.id
       );
     }
+    return { name, type, sha256, file };
+  }
 
-    const latest = await repos.documents.findLatestByName(user.id, name);
-    if (latest && latest.status !== 'failed') {
-      throw new HttpError(
-        409,
-        'replace_required',
-        `A document named "${name}" already exists with different content. Replace it to upload a new version.`,
-        latest.id
-      );
-    }
-
-    const doc = await repos.documents.create(user.id, {
+  async function storeAndEnqueue(
+    userId: string,
+    v: { type: { mime: string }; sha256: string; file: Express.Multer.File },
+    name: string,
+    version: number,
+    res: Response
+  ): Promise<void> {
+    const doc = await repos.documents.create(userId, {
       name,
-      sha256,
-      mime: type.mime,
-      size: file.size,
-      file: file.buffer,
-      // A previous failed attempt under this name keeps its row; the retry is the next version.
-      version: latest ? latest.version + 1 : 1
+      sha256: v.sha256,
+      mime: v.type.mime,
+      size: v.file.size,
+      file: v.file.buffer,
+      version
     });
     try {
-      await ingestion.enqueue(user.id, doc.id);
+      await ingestion.enqueue(userId, doc.id);
     } catch {
-      await repos.documents.update(user.id, doc.id, {
+      await repos.documents.update(userId, doc.id, {
         status: 'failed',
         error: 'Could not start processing, please retry'
       });
@@ -140,6 +169,76 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     }
     const body: UploadResponse = { id: doc.id, status: doc.status };
     res.status(202).json(body);
+  }
+
+  /** "report.pdf" -> "report (2).pdf", first free suffix. */
+  async function freeCopyName(userId: string, name: string): Promise<string> {
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : '';
+    for (let n = 2; n < 1000; n++) {
+      const candidate = `${stem} (${n})${ext}`;
+      if (!(await repos.documents.findLatestByName(userId, candidate))) return candidate;
+    }
+    throw new HttpError(409, 'conflict', 'Too many copies of this document');
+  }
+
+  /**
+   * Upload. A name clash with different content returns 409 `replace_required` (with the existing
+   * documentId) so the client can offer Replace (POST /documents/:id/replace) or, with
+   * `?keepBoth=true`, store it as a separate document named "name (2).ext".
+   */
+  router.post('/documents', uploadLimiter, parseUpload, async (req, res) => {
+    const user = currentUser(req);
+    const v = await checkUpload(user.id, req.file);
+    const latest = await repos.documents.findLatestByName(user.id, v.name);
+    if (latest && latest.status !== 'failed') {
+      if (req.query.keepBoth !== 'true') {
+        throw new HttpError(
+          409,
+          'replace_required',
+          `A document named "${v.name}" already exists with different content. Replace it to upload a new version.`,
+          latest.id
+        );
+      }
+      await storeAndEnqueue(user.id, v, await freeCopyName(user.id, v.name), 1, res);
+      return;
+    }
+    // A previous failed attempt under this name keeps its row; the retry is the next version.
+    await storeAndEnqueue(user.id, v, v.name, latest ? latest.version + 1 : 1, res);
+  });
+
+  /**
+   * Replace: ingest the file as the next version of an existing document. The new version is not
+   * current (and not searchable) until it is ready; then one transaction swaps it in and removes
+   * the old version's chunks and file. If it fails, the old version stays current and unchanged.
+   * Foreign or unknown ids are 404.
+   */
+  router.post('/documents/:id/replace', uploadLimiter, parseUpload, async (req, res) => {
+    const user = currentUser(req);
+    const parsed = idParam.safeParse(req.params.id);
+    if (!parsed.success) throw notFound('Document not found');
+    const target = await repos.documents.get(user.id, parsed.data);
+    if (!target) throw notFound('Document not found');
+    const v = await checkUpload(user.id, req.file);
+    const latest = await repos.documents.findLatestByName(user.id, target.name);
+    if (latest?.status === 'processing') {
+      throw new HttpError(
+        409,
+        'replace_in_progress',
+        'A new version of this document is still being processed. Wait for it to finish.',
+        latest.id
+      );
+    }
+    // The extension must match so the new bytes are parsed correctly; the name stays the old one.
+    if (extensionOf(v.name) !== extensionOf(target.name)) {
+      throw new HttpError(
+        415,
+        'unsupported_type',
+        'The new version must be the same file type as the original.'
+      );
+    }
+    await storeAndEnqueue(user.id, v, target.name, (latest?.version ?? target.version) + 1, res);
   });
 
   router.get('/documents', async (req, res) => {
@@ -147,7 +246,9 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const all = await repos.documents.list(user.id);
     // Hide superseded versions; keep current, in-flight and failed ones.
     const visible = all.filter((d) => d.isCurrent || d.status !== 'ready');
-    const body: DocumentList = { documents: visible.map(toDocumentDto) };
+    const body: DocumentList = {
+      documents: visible.map((d) => toDocumentDto(d, ingestion.progress?.(user.id, d.id)))
+    };
     res.json(body);
   });
 
@@ -158,7 +259,42 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const id = parsed.data;
     const doc = await repos.documents.get(user.id, id);
     if (!doc) throw notFound('Document not found');
-    res.json(toDocumentDto(doc));
+    res.json(toDocumentDto(doc, ingestion.progress?.(user.id, doc.id)));
+  });
+
+  /** Source passage of a citation (user-scoped; foreign or removed chunks are 404). */
+  router.get('/documents/:id/chunks/:chunkId', async (req, res) => {
+    const found = await findChunkContext(currentUser(req).id, req.params.id, req.params.chunkId);
+    const cited = found.chunks.find((c) => c.isCited);
+    if (!cited) throw notFound('Passage not found');
+    const { isCited: _isCited, ...chunk } = cited;
+    res.json(chunk);
+  });
+
+  /** "View in context": the cited chunk with its previous and next chunk, in document order. */
+  router.get('/documents/:id/chunks/:chunkId/context', async (req, res) => {
+    const body = await findChunkContext(currentUser(req).id, req.params.id, req.params.chunkId);
+    res.json(body);
+  });
+
+  /**
+   * Hard delete (plan 6a, decision D6): cancels any running ingestion, then removes the file,
+   * chunks, embeddings, summary, citations, hash and every other version under the same name, and
+   * scrubs chat answers/titles that relied on it, in one transaction (repos.documents.delete).
+   * A foreign or unknown id is a 404.
+   */
+  router.delete('/documents/:id', async (req, res) => {
+    const user = currentUser(req);
+    const parsed = idParam.safeParse(req.params.id);
+    if (!parsed.success) throw notFound('Document not found');
+    const doc = await repos.documents.get(user.id, parsed.data);
+    if (!doc) throw notFound('Document not found');
+    // Every version under this name goes, so stop jobs for all of them first.
+    const versions = (await repos.documents.list(user.id)).filter((d) => d.name === doc.name);
+    for (const v of versions) ingestion.cancel?.(user.id, v.id);
+    const removed = await repos.documents.delete(user.id, doc.id);
+    if (!removed) throw notFound('Document not found');
+    res.status(204).end();
   });
 
   return router;

@@ -589,6 +589,167 @@
     box-shadow: 0 0 24px -6px rgba(177, 140, 255, 0.6);
   }
 
+  /* Refusal (cool, dashed: "not in your documents" is a designed state, not an error) */
+  .refusal {
+    padding: 18px 20px;
+    border-radius: 18px;
+    border: 1px dashed rgba(127, 181, 255, 0.35);
+    background: linear-gradient(180deg, rgba(127, 181, 255, 0.06), transparent);
+    box-shadow: 0 0 50px -30px rgba(127, 181, 255, 0.6);
+  }
+  .refusal .head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--cool);
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 6px;
+  }
+  .refusal p {
+    color: var(--text2);
+    margin-bottom: 8px;
+  }
+  .refusal.removed {
+    border-color: var(--line2);
+    background: var(--surface);
+    box-shadow: none;
+  }
+  .refusal.removed .head {
+    color: var(--muted);
+  }
+  .refusal.error {
+    border-color: rgba(255, 122, 138, 0.4);
+    background: linear-gradient(180deg, rgba(255, 122, 138, 0.06), transparent);
+    box-shadow: 0 0 50px -30px rgba(255, 122, 138, 0.6);
+  }
+  .refusal.error .head {
+    color: var(--bad);
+  }
+  .thinking {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .thinking .orb {
+    width: 22px;
+    height: 22px;
+    filter: none;
+    background: radial-gradient(
+      circle,
+      #fff1dc 0 18%,
+      var(--amber) 38%,
+      rgba(177, 140, 255, 0.5) 62%,
+      transparent 72%
+    );
+    box-shadow: 0 0 22px 2px rgba(255, 179, 107, 0.25);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,
+    100% {
+      transform: scale(0.85);
+      opacity: 0.7;
+    }
+    50% {
+      transform: scale(1.15);
+      opacity: 1;
+    }
+  }
+  .sumhead {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .popover {
+    position: absolute;
+    z-index: 30;
+    min-width: 260px;
+    max-height: 320px;
+    overflow: auto;
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--line2);
+    box-shadow: var(--shadow);
+  }
+  .popover button {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: var(--text2);
+    text-align: left;
+  }
+  .popover button:hover,
+  .popover button:focus-visible {
+    background: var(--surface2);
+    color: var(--text);
+  }
+  .popover .check {
+    width: 15px;
+    height: 15px;
+    border-radius: 5px;
+    border: 1px solid var(--line2);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    flex: none;
+  }
+  .popover [aria-checked='true'] .check {
+    background: var(--violet);
+    border-color: var(--violet);
+    color: #0a0a14;
+  }
+  .convlist {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 168px;
+    overflow: auto;
+  }
+  .conv {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 9px;
+    padding-right: 2px;
+  }
+  .conv:hover,
+  .conv.active {
+    background: var(--surface2);
+  }
+  .conv.active {
+    box-shadow: inset 2px 0 0 var(--violet);
+  }
+  .conv > button:first-child {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    padding: 6px 9px;
+    font-size: 12.5px;
+    color: var(--text2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .conv .icon-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
+    opacity: 0;
+  }
+  .conv:hover .icon-btn,
+  .conv:focus-within .icon-btn {
+    opacity: 1;
+  }
+
   /* Orb (empty state) */
   .orb-wrap {
     position: relative;
@@ -1327,6 +1488,7 @@
 /* Reduced motion: no breathing/rotating/pulsing, no cursor-follow glow (the pointer listener is also off). */
 @media (prefers-reduced-motion: reduce) {
   .orb,
+  .thinking .orb,
   .orb-wrap::before,
   .orb-wrap::after,
   .spinner {
