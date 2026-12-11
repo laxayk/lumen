@@ -6,6 +6,7 @@ import { z } from 'zod';
 import {
   DOCUMENT_MAX_BYTES,
   type ContextChunk,
+  type DocumentSummary,
   type DocumentDto,
   type DocumentProgress,
   type DocumentList,
@@ -15,7 +16,9 @@ import type { ResolvedDeps } from '../app';
 import { detectFileType, extensionOf } from '../documents/file-type';
 import { HttpError, badRequest, notFound, sendError } from '../http';
 import { currentUser, requireAuth } from '../middleware/auth';
-import type { DocumentMeta } from '../repo';
+import { createAnalyser } from '../jobs/analysis';
+import { toDocumentColumns } from '../ingest/analyse';
+import { UniqueConflict, type DocumentMeta } from '../repo';
 
 type ContextResponse = { chunks: ContextChunk[] };
 
@@ -37,15 +40,33 @@ export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): Doc
   };
 }
 
-/** Multer decodes filenames as latin1; browsers send UTF-8. Also strip paths and control chars. */
+// Controls, zero-width and bidirectional override/isolate characters (used to disguise extensions).
+const INVISIBLE = new Set([
+  0x061c, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d,
+  0x202e, 0x2060, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff
+]);
+const MAX_NAME = 200;
+
+/**
+ * Multer decodes filenames as latin1; browsers send UTF-8. Strips paths, control and bidi
+ * characters, and truncates the stem (never the extension) to MAX_NAME.
+ */
 export function cleanFileName(raw: string): string {
   const decoded = Buffer.from(raw, 'latin1').toString('utf8');
   const base = decoded.split(/[\\/]/).pop() ?? '';
-  const printable = [...base].filter((ch) => {
-    const code = ch.codePointAt(0) ?? 0;
-    return code > 0x1f && code !== 0x7f;
-  });
-  return printable.join('').trim().slice(0, 200);
+  const printable = [...base]
+    .filter((ch) => {
+      const code = ch.codePointAt(0) ?? 0;
+      return code > 0x1f && !(code >= 0x7f && code <= 0x9f) && !INVISIBLE.has(code);
+    })
+    .join('')
+    .trim();
+  const chars = [...printable];
+  if (chars.length <= MAX_NAME) return printable;
+  const dot = printable.lastIndexOf('.');
+  const ext = dot > 0 && printable.length - dot <= 10 ? printable.slice(dot) : '';
+  const stem = [...printable.slice(0, ext ? dot : printable.length)];
+  return `${stem.slice(0, MAX_NAME - [...ext].length).join('')}${ext}`;
 }
 
 const uploader = multer({
@@ -150,14 +171,36 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     version: number,
     res: Response
   ): Promise<void> {
-    const doc = await repos.documents.create(userId, {
-      name,
-      sha256: v.sha256,
-      mime: v.type.mime,
-      size: v.file.size,
-      file: v.file.buffer,
-      version
-    });
+    let doc;
+    try {
+      doc = await repos.documents.create(userId, {
+        name,
+        sha256: v.sha256,
+        mime: v.type.mime,
+        size: v.file.size,
+        file: v.file.buffer,
+        version
+      });
+    } catch (err) {
+      if (!(err instanceof UniqueConflict)) throw err;
+      // Lost a race with a concurrent upload: answer exactly as the sequential check would have.
+      const same = await repos.documents.findBySha256(userId, v.sha256);
+      if (same && same.status !== 'failed' && (same.isCurrent || same.status === 'processing')) {
+        throw new HttpError(
+          409,
+          'duplicate',
+          `This exact file is already uploaded as "${same.name}"`,
+          same.id
+        );
+      }
+      const clash = await repos.documents.findLatestByName(userId, name);
+      throw new HttpError(
+        409,
+        'replace_required',
+        `A document named "${name}" already exists with different content. Replace it to upload a new version.`,
+        clash?.id
+      );
+    }
     try {
       await ingestion.enqueue(userId, doc.id);
     } catch {
@@ -260,6 +303,72 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const doc = await repos.documents.get(user.id, id);
     if (!doc) throw notFound('Document not found');
     res.json(toDocumentDto(doc, ingestion.progress?.(user.id, doc.id)));
+  });
+
+  const analyse = deps.analyse ?? createAnalyser(deps.llm, deps.guards.budget);
+  const TOPICS_MARK = '\n\nMain topics: ';
+
+  /**
+   * DocumentSummary from the stored columns. injection_flags is NULL until analysis ran ("pending");
+   * after it ran, a null summary means generation failed ("failed", the UI offers retry).
+   * The overview is AI-generated and is never used as an answer source.
+   */
+  async function summaryOf(userId: string, d: DocumentMeta): Promise<DocumentSummary> {
+    const analysed = d.injectionFlags !== null;
+    const status = d.status !== 'ready' || !analysed ? 'pending' : d.summary ? 'ready' : 'failed';
+    const [overview, topicsText] = (d.summary ?? '').split(TOPICS_MARK);
+    return {
+      documentId: d.id,
+      documentName: d.name,
+      status,
+      overview: d.summary ? (overview ?? null) : null,
+      topics: topicsText ? topicsText.split('; ').filter(Boolean) : [],
+      suggestedQuestions: d.suggestedQuestions ?? [],
+      injectionFindings: ((d.injectionFlags ?? []) as Array<{ page: number; snippet: string }>).map((f) => ({
+        page: f.page,
+        snippet: f.snippet,
+        chunkId: null
+      })),
+      facts: {
+        pages: d.pages ?? 0,
+        tablesDetected: await repos.chunks.countTablesByDocument(userId, d.id),
+        version: d.version,
+        uploadedAt: d.createdAt.toISOString()
+      }
+    };
+  }
+
+  async function ownDocument(userId: string, rawId: string | undefined): Promise<DocumentMeta> {
+    const parsed = idParam.safeParse(rawId);
+    const doc = parsed.success ? await repos.documents.get(userId, parsed.data) : undefined;
+    if (!doc) throw notFound('Document not found');
+    return doc;
+  }
+
+  router.get('/documents/:id/summary', async (req, res) => {
+    const user = currentUser(req);
+    res.json({ summary: await summaryOf(user.id, await ownDocument(user.id, req.params.id)) });
+  });
+
+  /** Re-run the scan and summary for a ready document. Failures return status "failed", never an error. */
+  router.post('/documents/:id/summary/retry', deps.guards.chatLimiter, async (req, res) => {
+    const user = currentUser(req);
+    const doc = await ownDocument(user.id, req.params.id);
+    if (doc.status !== 'ready') {
+      throw new HttpError(
+        409,
+        'not_ready',
+        'The document is still being processed. Try again when it is ready.'
+      );
+    }
+    const rows = await repos.chunks.listByDocument(user.id, doc.id);
+    const result = await analyse({
+      userId: user.id,
+      chunks: rows.map((c) => ({ text: c.content, page: c.page ?? 1, section: c.section ?? undefined }))
+    });
+    const updated = await repos.documents.update(user.id, doc.id, toDocumentColumns(result));
+    if (!updated) throw notFound('Document not found');
+    res.json({ summary: await summaryOf(user.id, updated) });
   });
 
   /** Source passage of a citation (user-scoped; foreign or removed chunks are 404). */

@@ -91,6 +91,11 @@ export const documents = pgTable(
   (t) => [
     index('documents_user_id_idx').on(t.userId),
     index('documents_user_sha256_idx').on(t.userId, t.sha256),
+    // The same bytes can exist at most once per user as a live document (in flight or current);
+    // failed attempts and superseded versions do not count. Closes the concurrent-upload race.
+    uniqueIndex('documents_user_sha256_live_uq')
+      .on(t.userId, t.sha256)
+      .where(sql`${t.isCurrent} or ${t.status} = 'processing'`),
     unique('documents_user_name_version_uq').on(t.userId, t.name, t.version),
     // target of composite foreign keys that keep child rows owned by the same user
     unique('documents_id_user_uq').on(t.id, t.userId),

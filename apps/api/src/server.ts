@@ -2,6 +2,8 @@ import { createApp } from './app';
 import { EnvError, loadEnv } from './config';
 import { createDb, createSql, pingDb } from './db';
 import { embedPassages, embedQuery, loadTokenCounter } from './embed';
+import { startSessionPurge } from './jobs/session-purge';
+import { createAnalyser } from './jobs/analysis';
 import { IngestionWorker } from './jobs/ingestion-worker';
 import { createGuards } from './limits';
 import { createGroqClient } from './llm/groq';
@@ -22,12 +24,29 @@ function main(): void {
   const logger = createLogger(env.LOG_LEVEL);
   const sql = createSql(env.DATABASE_URL);
   const repos = createRepos(createDb(sql));
+  startSessionPurge(repos, logger);
+  const guards = createGuards({
+    uploadPerMin: env.RATE_UPLOAD_PER_MIN,
+    chatPerMin: env.RATE_CHAT_PER_MIN,
+    ipPerMin: env.RATE_IP_PER_MIN,
+    budget: { perUserPerDay: env.LLM_DAILY_PER_USER, globalPerDay: env.LLM_DAILY_GLOBAL }
+  });
+  // Without GROQ_API_KEY chat answers 503 llm_not_configured (uploads and the library still work).
+  const llm = env.GROQ_API_KEY
+    ? createGroqClient({
+        apiKey: env.GROQ_API_KEY,
+        mainModel: env.GROQ_MODEL_MAIN,
+        fastModel: env.GROQ_MODEL_FAST
+      })
+    : undefined;
+  const analyse = createAnalyser(llm, guards.budget);
   const worker = new IngestionWorker({
     repos,
     logger,
     embed: (texts) => embedPassages(texts),
     loadTokenCounter,
-    concurrency: env.INGEST_CONCURRENCY
+    concurrency: env.INGEST_CONCURRENCY,
+    analyse
   });
   const app = createApp({
     env,
@@ -36,22 +55,10 @@ function main(): void {
     repos,
     ingestion: worker,
     embedQuery,
-    // Without GROQ_API_KEY chat answers 503 llm_not_configured (uploads and the library still work).
-    ...(env.GROQ_API_KEY
-      ? {
-          llm: createGroqClient({
-            apiKey: env.GROQ_API_KEY,
-            mainModel: env.GROQ_MODEL_MAIN,
-            fastModel: env.GROQ_MODEL_FAST
-          })
-        }
-      : {}),
-    guards: createGuards({
-      uploadPerMin: env.RATE_UPLOAD_PER_MIN,
-      chatPerMin: env.RATE_CHAT_PER_MIN,
-      ipPerMin: env.RATE_IP_PER_MIN,
-      budget: { perUserPerDay: env.LLM_DAILY_PER_USER, globalPerDay: env.LLM_DAILY_GLOBAL }
-    })
+    guards,
+    analyse,
+    ...(env.GATE_MIN_COSINE !== undefined ? { gate: { minCosine: env.GATE_MIN_COSINE } } : {}),
+    ...(llm ? { llm } : {})
   });
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT }, 'api listening');

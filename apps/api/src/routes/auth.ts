@@ -30,15 +30,32 @@ export function authRouter(deps: AppDeps): Router {
   const production = deps.env.NODE_ENV === 'production';
   const router = Router();
 
-  const limiter = rateLimit({
-    windowMs: deps.authRateLimit?.windowMs ?? 60_000,
-    limit: deps.authRateLimit?.limit ?? 10,
-    // Only failed attempts (4xx) count; legitimate logins are never throttled.
-    skipSuccessfulRequests: true,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    handler: (_req, res) => sendError(res, 429, 'rate_limited', 'Too many attempts, try again in a minute')
-  });
+  const make = (opts: { limit: number; windowMs: number }, kind: 'failed' | 'succeeded', message: string) =>
+    rateLimit({
+      windowMs: opts.windowMs,
+      limit: opts.limit,
+      // Failed limiters count only 4xx (legitimate logins are never throttled); the success
+      // limiter counts only 2xx (account creation per IP).
+      skipSuccessfulRequests: kind === 'failed',
+      skipFailedRequests: kind === 'succeeded',
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      handler: (req, res) => {
+        const reset = (req as { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime;
+        const secs = reset ? Math.max(1, Math.ceil((reset.getTime() - Date.now()) / 1000)) : 60;
+        sendError(res, 429, 'rate_limited', message, undefined, secs);
+      }
+    });
+  const failed = deps.authRateLimit ?? { limit: 10, windowMs: 60_000 };
+  const created = deps.signupRateLimit ?? { limit: 10, windowMs: 60 * 60_000 };
+  // Separate buckets: failed logins, failed signups and successful signups never share a counter.
+  const loginLimiter = make(failed, 'failed', 'Too many attempts, try again in a minute');
+  const signupFailLimiter = make(failed, 'failed', 'Too many attempts, try again in a minute');
+  const signupCreateLimiter = make(
+    created,
+    'succeeded',
+    'Too many accounts created from this network, try again later'
+  );
 
   async function startSession(res: Response, user: PublicUser): Promise<void> {
     const token = generateSessionToken();
@@ -47,7 +64,7 @@ export function authRouter(deps: AppDeps): Router {
     res.cookie(SESSION_COOKIE_NAME, token, { ...cookieOptions(production), expires: expiresAt });
   }
 
-  router.post('/auth/signup', limiter, async (req, res) => {
+  router.post('/auth/signup', signupFailLimiter, signupCreateLimiter, async (req, res) => {
     const { email, password } = parseOrThrow(credentialsSchema, req.body);
     const passwordHash = await argon2.hash(password, ARGON_OPTIONS);
     const created = await repos.users.create({ email, passwordHash });
@@ -58,7 +75,7 @@ export function authRouter(deps: AppDeps): Router {
     res.status(201).json(body);
   });
 
-  router.post('/auth/login', limiter, async (req, res) => {
+  router.post('/auth/login', loginLimiter, async (req, res) => {
     const { email, password } = parseOrThrow(loginSchema, req.body);
     const found = await repos.users.findByEmail(email);
     const ok = await argon2

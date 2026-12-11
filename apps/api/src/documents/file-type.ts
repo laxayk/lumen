@@ -13,13 +13,25 @@ export function extensionOf(name: string): string {
 }
 
 function looksLikeText(buf: Buffer): boolean {
+  // UTF-16 with a byte-order mark legitimately contains NUL bytes; the parser decodes it.
+  if (buf.length >= 2 && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff))) {
+    return buf.length % 2 === 0 || buf.length > 2;
+  }
   const sample = buf.subarray(0, 8192);
   if (sample.includes(0)) return false;
   // A truncated multi-byte char at the cut is fine; decode leniently and count replacements.
   const decoded = new TextDecoder('utf-8').decode(sample);
   let bad = 0;
-  for (const ch of decoded) if (ch === '�') bad++;
-  return bad <= 2;
+  let control = 0;
+  let total = 0;
+  for (const ch of decoded) {
+    total++;
+    if (ch === '\uFFFD') bad++;
+    const c = ch.codePointAt(0) ?? 0;
+    // C0 controls other than tab, LF, FF and CR mean binary data, not text.
+    if (c < 0x20 && c !== 0x09 && c !== 0x0a && c !== 0x0c && c !== 0x0d) control++;
+  }
+  return bad <= 2 && control <= Math.floor(total / 100);
 }
 
 /**

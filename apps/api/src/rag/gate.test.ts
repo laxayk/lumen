@@ -62,7 +62,7 @@ describe('relevanceGate', () => {
   });
 
   it('defaults are documented values', () => {
-    expect(DEFAULT_GATE_CONFIG.minCosine).toBe(0.8);
+    expect(DEFAULT_GATE_CONFIG.minCosine).toBe(0.84);
   });
 
   it('on refusal the LLM is never called (pipeline composition)', async () => {

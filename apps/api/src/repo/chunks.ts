@@ -33,7 +33,7 @@ const docCols = { documentName: documents.name, documentVersion: documents.versi
 
 /** Split free text into safe tokens (letters/digits of any script) for an OR tsquery. */
 export function toOrTsQuery(text: string): string | null {
-  const tokens = [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 32);
+  const tokens = [...new Set(text.toLowerCase().match(/[\p{L}\p{N}\p{M}]{2,64}/gu) ?? [])].slice(0, 32);
   return tokens.length > 0 ? tokens.join(' | ') : null;
 }
 
@@ -128,6 +128,13 @@ export function chunksRepo(db: Db) {
         .select({ n: sql<number>`count(*)::int` })
         .from(chunks)
         .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId)));
+      return row?.n ?? 0;
+    },
+    async countTablesByDocument(userId: string, documentId: string): Promise<number> {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(chunks)
+        .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId), eq(chunks.kind, 'table')));
       return row?.n ?? 0;
     },
     /** Remove partial chunks of a failed ingest. */

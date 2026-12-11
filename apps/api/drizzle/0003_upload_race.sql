@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "documents_user_sha256_live_uq" ON "documents" USING btree ("user_id","sha256") WHERE "documents"."is_current" or "documents"."status" = 'processing';

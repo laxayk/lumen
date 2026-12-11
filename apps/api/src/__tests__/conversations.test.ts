@@ -246,7 +246,7 @@ describe('POST /conversations/:id/messages', () => {
       content: "I couldn't find this in your documents.",
       citations: []
     });
-    expect(m.refusal).toMatchObject({ reason: 'no_relevant_passages', threshold: 0.8 });
+    expect(m.refusal).toMatchObject({ reason: 'no_relevant_passages', threshold: 0.84 });
     expect(m.refusal.closest.length).toBeGreaterThan(0);
     expect(m.refusal.closest[0]).toMatchObject({
       documentName: expect.any(String),
@@ -498,14 +498,15 @@ describe('delete and isolation', () => {
     await t.repos.documents.activateVersion(t.b.id, d2.id);
     const id = await newConv('B', a);
     // axis 100 query: gate refuses and the snippet of the closest passage is stored in the refusal
-    const refused = await ask(a, id, 'zzz', 'B', { scopeDocumentIds: [d2.id] });
-    expect(JSON.stringify(refused.body.assistantMessage.refusal)).toContain('SCRUBME');
+    // (answered first: later questions go through the follow-up rewrite, which the mock points elsewhere)
     const answered = await ask(a, id, 'revenue payroll', 'B', { scopeDocumentIds: [d2.id] });
     expect(answered.body.assistantMessage.status).toBe('ok');
+    const refused = await ask(a, id, 'zzz', 'B', { scopeDocumentIds: [d2.id] });
+    expect(JSON.stringify(refused.body.assistantMessage.refusal)).toContain('SCRUBME');
     expect((await as('B', request(a).delete(`/documents/${d2.id}`))).status).toBe(204);
     const msgs = (await as('B', request(a).get(`/conversations/${id}/messages`))).body.messages;
     expect(JSON.stringify(msgs)).not.toContain('SCRUBME');
-    expect(msgs[3]).toMatchObject({ status: 'removed', content: '', citations: [] });
+    expect(msgs[1]).toMatchObject({ status: 'removed', content: '', citations: [] });
     const dump = JSON.stringify(await t.h.sql`select * from messages where user_id = ${t.b.id}`);
     expect(dump).not.toContain('SCRUBME');
   });

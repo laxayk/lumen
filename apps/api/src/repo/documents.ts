@@ -6,6 +6,23 @@ const { file: _file, ...metaColumns } = getTableColumns(documents);
 export type DocumentRow = typeof documents.$inferSelect;
 export type DocumentMeta = Omit<DocumentRow, 'file'>;
 
+/** Thrown by `create` when a unique index rejects the row (concurrent identical or same-name upload). */
+export class UniqueConflict extends Error {
+  constructor(public readonly constraint: string) {
+    super(`unique violation: ${constraint}`);
+    this.name = 'UniqueConflict';
+  }
+}
+
+function uniqueViolation(err: unknown): string | undefined {
+  // Drizzle wraps driver errors; the Postgres error is on `cause` (or the error itself).
+  for (const e of [err, (err as { cause?: unknown })?.cause]) {
+    const pg = e as { code?: string; constraint_name?: string } | undefined;
+    if (pg?.code === '23505') return pg.constraint_name ?? 'unknown';
+  }
+  return undefined;
+}
+
 export type NewDocument = {
   name: string;
   sha256: string;
@@ -25,11 +42,17 @@ export type DocumentPatch = Partial<
 export function documentsRepo(db: Db) {
   return {
     async create(userId: string, input: NewDocument): Promise<DocumentMeta> {
-      const [row] = await db
-        .insert(documents)
-        .values({ ...input, userId })
-        .returning(metaColumns);
-      return row!;
+      try {
+        const [row] = await db
+          .insert(documents)
+          .values({ ...input, userId })
+          .returning(metaColumns);
+        return row!;
+      } catch (err) {
+        const constraint = uniqueViolation(err);
+        if (constraint) throw new UniqueConflict(constraint);
+        throw err;
+      }
     },
     /** Metadata only (never the file bytes). */
     async get(userId: string, id: string): Promise<DocumentMeta | undefined> {
