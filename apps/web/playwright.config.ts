@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Runs the web app against the contract-only mock API (scripts/mock-api.mjs) by default.
 // Point at a real API instead with E2E_API_URL=http://localhost:4000 (then start it yourself).
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3100);
-const MOCK_PORT = 4010;
+const MOCK_PORT = Number(process.env.E2E_MOCK_PORT ?? 4010);
 const useMock = !process.env.E2E_API_URL;
 const apiUrl = process.env.E2E_API_URL ?? `http://localhost:${MOCK_PORT}`;
 
