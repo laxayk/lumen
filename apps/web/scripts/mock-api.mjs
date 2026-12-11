@@ -437,6 +437,8 @@ async function chat(req, res, u, pathname) {
           }
         });
       }
+      if (content.toLowerCase().includes('nokey'))
+        return err(res, 503, 'llm_not_configured', 'The AI service is not configured on this server.');
       if (content.toLowerCase().includes('boom'))
         return err(res, 500, 'internal_error', 'Something went wrong on our side.');
       await sleep(content.toLowerCase().includes('slow') ? 1800 : 400);

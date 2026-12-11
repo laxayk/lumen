@@ -139,14 +139,25 @@ function ErrorCard({ error, onRetry }: { error: ChatError; onRetry: () => void }
     const t = setInterval(() => setLeft((v) => Math.max(0, v - 1)), 1000);
     return () => clearInterval(t);
   }, [limited]);
+  const notConfigured = error.kind === 'not_configured';
   return (
-    <article className="refusal error" role="alert" aria-label={limited ? 'Rate limited' : 'Error'}>
+    <article
+      className="refusal error"
+      role="alert"
+      aria-label={limited ? 'Rate limited' : notConfigured ? 'Answers unavailable' : 'Error'}
+    >
       <div className="head">
         <Icon name="alert" />
-        {limited ? 'Lumen is busy right now' : 'Something went wrong'}
+        {limited
+          ? 'Lumen is busy right now'
+          : notConfigured
+            ? "Answers aren't switched on yet"
+            : 'Something went wrong'}
       </div>
       <p>
-        {error.message}
+        {notConfigured
+          ? 'This server has no language-model key configured, so it can search your documents but cannot write answers yet. Nothing was saved from this question.'
+          : error.message}
         {limited &&
           (left > 0 ? ` Try again in ${left} second${left === 1 ? '' : 's'}.` : ' You can try again now.')}
       </p>

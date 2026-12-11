@@ -4,7 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from './api';
 import { chatApi } from './chat-api';
 
-export type ChatError = { message: string; retryAfterSeconds?: number; content: string };
+export type ChatError = {
+  message: string;
+  retryAfterSeconds?: number;
+  content: string;
+  /** not_configured = 503 llm_not_configured (the server has no language-model key). */
+  kind?: 'not_configured';
+};
 
 /**
  * Conversation state for the chat UI. Answers arrive complete (no streaming): while a question is in flight
@@ -90,11 +96,13 @@ export function useChat({
       setError(null);
       setPending(text);
       const mine = token.current;
+      let createdId: string | null = null;
       try {
         let id = activeRef.current;
         if (!id) {
           const conv = await chatApi.createConversation(useScope);
           id = conv.id;
+          createdId = conv.id;
           if (mine !== token.current) return;
           setActiveId(id);
           onActiveChange(id);
@@ -105,11 +113,20 @@ export function useChat({
         setConversations((list) => [res.conversation, ...list.filter((c) => c.id !== res.conversation.id)]);
         setPending(null);
       } catch (e) {
+        if (createdId) {
+          // The conversation we just created never got a message: drop it so failures don't leave empty chats.
+          void chatApi.deleteConversation(createdId).catch(() => undefined);
+          if (mine === token.current) {
+            setActiveId(null);
+            onActiveChange(null);
+          }
+        }
         if (mine !== token.current) return;
         const api = e instanceof ApiError ? e : null;
         setPending(null);
         setError({
           content: text,
+          kind: api?.code === 'llm_not_configured' ? 'not_configured' : undefined,
           message:
             api?.code === 'rate_limited'
               ? api.message || 'The language model is busy right now.'
