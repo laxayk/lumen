@@ -28,3 +28,9 @@
 - `PORT` is read from the environment. Health check: `GET /health` (200 `{status:"ok",db:"up"|"down"}`).
 - Database: use the Neon connection string with `?sslmode=require`. The pooled host (`-pooler`) is detected and prepared statements are switched off automatically (`DB_PREPARE=true|false` overrides). Migrations should preferably use the direct (non-pooled) URL; the pooled one also works.
 - Required in production: `NODE_ENV=production`, `TRUST_PROXY=2` (Vercel rewrite + Railway), `DATABASE_URL`, `WEB_ORIGIN`, `GROQ_API_KEY`. See `docs/deploy.md`.
+
+## Storage quota
+
+- Per user: `MAX_DOCS_PER_USER` (default 50) and `MAX_BYTES_PER_USER` (default 200 MB), counted over current and in-flight (`processing`) documents only. Superseded versions and failed attempts have released their file and are not counted. Checked on upload, replace and keepBoth before anything is stored; a replace takes over the slot and bytes of the version it replaces. Over the limit: `413 quota_exceeded` with a message telling the user to delete a document.
+- Global backstop: `MAX_TOTAL_DOCS` (default 2000) live documents across all users; beyond it uploads get `503 service_busy` with `retryAfterSeconds`, while browsing and chat keep working. The check is not atomic with the insert, so concurrent uploads can overshoot slightly.
+- `GET /documents` and `GET /documents/:id` include `tablesDetected`, `injectionCount` and `hasSummary`, so the library cards need no per-document summary request.

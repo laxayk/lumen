@@ -89,6 +89,33 @@ export function documentsRepo(db: Db) {
         .where(eq(documents.userId, userId))
         .orderBy(desc(documents.createdAt));
     },
+    /**
+     * What counts against the user's quota: current and in-flight documents. Superseded versions and
+     * failed attempts have released their file and are not counted.
+     */
+    async usage(userId: string): Promise<{ count: number; bytes: number }> {
+      const [row] = await db
+        .select({
+          count: sql<number>`count(*)::int`,
+          bytes: sql<number>`coalesce(sum(${documents.size}), 0)::float8`
+        })
+        .from(documents)
+        .where(
+          and(
+            eq(documents.userId, userId),
+            sql`(${documents.isCurrent} or ${documents.status} = 'processing')`
+          )
+        );
+      return { count: row?.count ?? 0, bytes: Number(row?.bytes ?? 0) };
+    },
+    /** System-level backstop (all users): number of current or in-flight documents. */
+    async countLiveAll(): Promise<number> {
+      const [row] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(documents)
+        .where(sql`(${documents.isCurrent} or ${documents.status} = 'processing')`);
+      return row?.n ?? 0;
+    },
     async findBySha256(userId: string, sha256: string): Promise<DocumentMeta | undefined> {
       const [row] = await db
         .select(metaColumns)

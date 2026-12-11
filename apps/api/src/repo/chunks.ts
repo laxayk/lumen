@@ -137,6 +137,18 @@ export function chunksRepo(db: Db) {
         .where(and(eq(chunks.userId, userId), eq(chunks.documentId, documentId), eq(chunks.kind, 'table')));
       return row?.n ?? 0;
     },
+    /** Table chunks per document, for the library list (one query for many documents). */
+    async countTablesByDocuments(userId: string, documentIds: string[]): Promise<Map<string, number>> {
+      if (documentIds.length === 0) return new Map();
+      const rows = await db
+        .select({ id: chunks.documentId, n: sql<number>`count(*)::int` })
+        .from(chunks)
+        .where(
+          and(eq(chunks.userId, userId), eq(chunks.kind, 'table'), inArray(chunks.documentId, documentIds))
+        )
+        .groupBy(chunks.documentId);
+      return new Map(rows.map((r) => [r.id, r.n]));
+    },
     /** Remove partial chunks of a failed ingest. */
     async deleteByDocument(userId: string, documentId: string): Promise<number> {
       const rows = await db

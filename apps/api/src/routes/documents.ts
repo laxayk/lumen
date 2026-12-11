@@ -22,7 +22,7 @@ import { UniqueConflict, type DocumentMeta } from '../repo';
 
 type ContextResponse = { chunks: ContextChunk[] };
 
-export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): DocumentDto {
+export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress, tablesDetected = 0): DocumentDto {
   return {
     id: d.id,
     name: d.name,
@@ -38,6 +38,9 @@ export function toDocumentDto(d: DocumentMeta, progress?: DocumentProgress): Doc
     createdAt: d.createdAt.toISOString(),
     ...(d.emptyPages ? { emptyPages: d.emptyPages } : {}),
     ...(d.lowConfidencePages ? { lowConfidencePages: d.lowConfidencePages } : {}),
+    tablesDetected,
+    injectionCount: Array.isArray(d.injectionFlags) ? d.injectionFlags.length : 0,
+    hasSummary: Boolean(d.summary),
     progress: d.status === 'processing' ? (progress ?? null) : null
   };
 }
@@ -173,8 +176,11 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     version: number,
     res: Response,
     /** What a lost race on (user, name, version) means for this caller. */
-    onNameRace: 'replace_required' | 'replace_in_progress' = 'replace_required'
+    onNameRace: 'replace_required' | 'replace_in_progress' = 'replace_required',
+    /** For a replace: the version being replaced, whose slot and bytes the new one takes over. */
+    replacing?: DocumentMeta
   ): Promise<void> {
+    await assertQuota(userId, v.file.size, replacing);
     let doc;
     try {
       doc = await repos.documents.create(userId, {
@@ -224,6 +230,39 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     }
     const body: UploadResponse = { id: doc.id, status: doc.status };
     res.status(202).json(body);
+  }
+
+  /** Per-user and global storage caps, checked before anything is stored. */
+  async function assertQuota(userId: string, addBytes: number, replacing?: DocumentMeta): Promise<void> {
+    const q = deps.guards.config.quota;
+    const live = await repos.documents.countLiveAll();
+    if (live >= q.maxTotalDocs) {
+      throw new HttpError(
+        503,
+        'service_busy',
+        'Lumen is storing as many documents as it can right now. Please try again later.',
+        undefined,
+        3600
+      );
+    }
+    const used = await repos.documents.usage(userId);
+    const docs = used.count + 1 - (replacing?.isCurrent ? 1 : 0);
+    const bytes = used.bytes + addBytes - (replacing?.isCurrent ? replacing.size : 0);
+    if (docs > q.maxDocsPerUser) {
+      throw new HttpError(
+        413,
+        'quota_exceeded',
+        `You have reached the limit of ${q.maxDocsPerUser} documents. Delete a document you no longer need and try again.`
+      );
+    }
+    if (bytes > q.maxBytesPerUser) {
+      const mb = Math.round(q.maxBytesPerUser / (1024 * 1024));
+      throw new HttpError(
+        413,
+        'quota_exceeded',
+        `Your library would be larger than the ${mb} MB limit. Delete a document you no longer need and try again.`
+      );
+    }
   }
 
   /** "report.pdf" -> "report (2).pdf", first free suffix. */
@@ -299,7 +338,8 @@ export function documentsRouter(deps: ResolvedDeps): Router {
       target.name,
       (latest?.version ?? target.version) + 1,
       res,
-      'replace_in_progress'
+      'replace_in_progress',
+      (await repos.documents.list(user.id)).find((d) => d.name === target.name && d.isCurrent)
     );
   });
 
@@ -308,8 +348,14 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const all = await repos.documents.list(user.id);
     // Hide superseded versions; keep current, in-flight and failed ones.
     const visible = all.filter((d) => d.isCurrent || d.status !== 'ready');
+    const tables = await repos.chunks.countTablesByDocuments(
+      user.id,
+      visible.map((d) => d.id)
+    );
     const body: DocumentList = {
-      documents: visible.map((d) => toDocumentDto(d, ingestion.progress?.(user.id, d.id)))
+      documents: visible.map((d) =>
+        toDocumentDto(d, ingestion.progress?.(user.id, d.id), tables.get(d.id) ?? 0)
+      )
     };
     res.json(body);
   });
@@ -321,7 +367,13 @@ export function documentsRouter(deps: ResolvedDeps): Router {
     const id = parsed.data;
     const doc = await repos.documents.get(user.id, id);
     if (!doc) throw notFound('Document not found');
-    res.json(toDocumentDto(doc, ingestion.progress?.(user.id, doc.id)));
+    res.json(
+      toDocumentDto(
+        doc,
+        ingestion.progress?.(user.id, doc.id),
+        await repos.chunks.countTablesByDocument(user.id, doc.id)
+      )
+    );
   });
 
   const analyse = deps.analyse ?? createAnalyser(deps.llm, deps.guards.budget);

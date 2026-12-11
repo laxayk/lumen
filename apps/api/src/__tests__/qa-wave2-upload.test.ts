@@ -48,22 +48,16 @@ describe('filenames', () => {
     expect(await rows(t.a.id)).toBe(before);
   });
 
-  it(
-    'DEFECT a legitimate long file name loses its extension (cut at 200 chars) and is rejected as 415',
-    async () => {
-      const r = await up(`${'n'.repeat(210)}.txt`, Buffer.from('hello long name'));
-      expect(r.status).toBe(202);
-    }
-  );
+  it('DEFECT a legitimate long file name loses its extension (cut at 200 chars) and is rejected as 415', async () => {
+    const r = await up(`${'n'.repeat(210)}.txt`, Buffer.from('hello long name'));
+    expect(r.status).toBe(202);
+  });
 
-  it(
-    'DEFECT bidi override characters survive in the stored name (extension spoofing in the UI)',
-    async () => {
-      const r = await up('invoice‮txt.exe.txt', Buffer.from('hello bidi'));
-      const name = (await t.repos.documents.get(t.a.id, r.body.id))?.name ?? '';
-      expect(name).not.toMatch(/‮/);
-    }
-  );
+  it('DEFECT bidi override characters survive in the stored name (extension spoofing in the UI)', async () => {
+    const r = await up('invoice‮txt.exe.txt', Buffer.from('hello bidi'));
+    const name = (await t.repos.documents.get(t.a.id, r.body.id))?.name ?? '';
+    expect(name).not.toMatch(/‮/);
+  });
 });
 
 describe('type spoofing and sizes', () => {
@@ -186,18 +180,15 @@ describe('multipart edge cases', () => {
 });
 
 describe('races', () => {
-  it(
-    'DEFECT 8 concurrent identical uploads: exactly one 202, the rest 409, never a 500, one row',
-    async () => {
-      const body = pdfBytes('race-identical');
-      const before = await rows(t.a.id);
-      const res = await Promise.all(Array.from({ length: 8 }, () => up('race.pdf', body)));
-      const codes = res.map((r) => r.status);
-      expect(codes.filter((c) => c === 202)).toHaveLength(1);
-      expect(codes.every((c) => c === 202 || c === 409)).toBe(true);
-      expect(await rows(t.a.id)).toBe(before + 1);
-    }
-  );
+  it('DEFECT 8 concurrent identical uploads: exactly one 202, the rest 409, never a 500, one row', async () => {
+    const body = pdfBytes('race-identical');
+    const before = await rows(t.a.id);
+    const res = await Promise.all(Array.from({ length: 8 }, () => up('race.pdf', body)));
+    const codes = res.map((r) => r.status);
+    expect(codes.filter((c) => c === 202)).toHaveLength(1);
+    expect(codes.every((c) => c === 202 || c === 409)).toBe(true);
+    expect(await rows(t.a.id)).toBe(before + 1);
+  });
 
   it('DEFECT identical bytes under different names, concurrently: only one row may exist', async () => {
     const body = pdfBytes('race-names');
@@ -272,24 +263,21 @@ describe('FTS / SQL injection', () => {
     expect(Array.isArray(emptyScope) || emptyScope instanceof Error).toBe(true);
   });
 
-  it(
-    'DEFECT Devanagari (combining marks) is split by the tokenizer, so exact-word keyword search misses',
-    async () => {
-      const d = await t.repos.documents.create(t.a.id, {
-        name: 'hindi.txt',
-        sha256: 'hindi',
-        mime: 'text/plain',
-        size: 5,
-        file: Buffer.from('x')
-      });
-      await t.repos.chunks.insertMany(t.a.id, d.id, [
-        { position: 0, kind: 'text', content: 'हिन्दी भाषा दस्तावेज़', embedding: axisVector(70) }
-      ]);
-      await t.repos.documents.activateVersion(t.a.id, d.id);
-      const hits = await t.repos.chunks.searchText(t.a.id, 'हिन्दी');
-      expect(hits.map((h) => h.documentId)).toContain(d.id);
-    }
-  );
+  it('DEFECT Devanagari (combining marks) is split by the tokenizer, so exact-word keyword search misses', async () => {
+    const d = await t.repos.documents.create(t.a.id, {
+      name: 'hindi.txt',
+      sha256: 'hindi',
+      mime: 'text/plain',
+      size: 5,
+      file: Buffer.from('x')
+    });
+    await t.repos.chunks.insertMany(t.a.id, d.id, [
+      { position: 0, kind: 'text', content: 'हिन्दी भाषा दस्तावेज़', embedding: axisVector(70) }
+    ]);
+    await t.repos.documents.activateVersion(t.a.id, d.id);
+    const hits = await t.repos.chunks.searchText(t.a.id, 'हिन्दी');
+    expect(hits.map((h) => h.documentId)).toContain(d.id);
+  });
 });
 
 describe('log leaks (real logger capture)', () => {
