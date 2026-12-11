@@ -168,13 +168,25 @@ export class IngestionWorker implements IngestionQueue {
 
     this.setProgress(k, { stage: 'parsing', page: null, totalPages: null, label: 'Reading the document' });
     const parsed = await (this.o.parse ?? defaultParser)(new Uint8Array(file), doc.mime);
-    // TODO(coverage): persist parser coverage warnings (e.g. emptyPages / partially scanned pages)
-    // once ParsedDocument exposes them; documents has no column for them yet.
+    // TODO(coverage): persist parsed.emptyPages / parsed.lowConfidencePages (documents has no column
+    // for them yet; needs a schema change). For now only the counts are logged, never any text.
+    if (parsed.emptyPages?.length || parsed.lowConfidencePages?.length) {
+      this.o.logger.info(
+        {
+          documentId,
+          emptyPages: parsed.emptyPages?.length ?? 0,
+          lowConfidencePages: parsed.lowConfidencePages?.length ?? 0
+        },
+        'parser reported coverage warnings'
+      );
+    }
     this.checkCancelled(k);
     const totalPages = parsed.pages.length;
 
     this.counter ??= this.o.loadTokenCounter();
     const countTokens = await this.counter;
+    // embedPassages throws on blank text, so blank chunks are dropped here (same effect as
+    // embed's filterEmbeddable) and vectors stay aligned with the remaining chunks.
     const chunks: Chunk[] = chunkDocument(parsed, { countTokens }).filter((c) => c.text.trim().length > 0);
     if (chunks.length === 0) {
       throw new IngestError('empty', 'No readable text was found in this document.');
