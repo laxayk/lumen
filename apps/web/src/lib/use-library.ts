@@ -113,7 +113,14 @@ export function useLibrary() {
         if (opts.replaceId) await documentsApi.replace(opts.replaceId, file);
         else await documentsApi.upload(file, opts.keepBoth);
         speedUp();
-        await refresh();
+        // The server has the file once the upload resolves, but a single list call can fail or
+        // run early (and polling only runs while something is marked processing), which left the
+        // card missing until a reload. Retry briefly until the document shows up in the list.
+        for (let attempt = 0; attempt < 6; attempt++) {
+          await refresh();
+          if (opts.replaceId || docsRef.current.some((d) => d.name === file.name)) break; // a replace already has its card
+          await new Promise((r) => setTimeout(r, 700));
+        }
         return true;
       } catch (e) {
         const failure = mapUploadError(e, file.name);

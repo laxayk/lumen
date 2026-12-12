@@ -1,4 +1,4 @@
-# Main prompts log (scratch, not in the repo)
+# Main prompts log
 
 Claude keeps this updated as we go. Only the prompts that shaped the project are kept (not every message). Final versions get copied to `lumen/docs/ai-log/` and summarised in `lumen/docs/AI_SETUP.md`.
 
