@@ -1,0 +1,18 @@
+- [minor] signup: "password1234" (a top-10 common password) is accepted; only length is checked (sign up with password1234)
+- [minor] summary/injection: injection card shows two overlapping cards for one sentence and the quoted window starts mid-word ("ays. Liability...", "Ter") (upload injection.txt, open Summary)
+- [nit] replace dialog: "1 pages" instead of "1 page" (replace any 1-page doc)
+- [nit] replace dialog: tiny files show "0.0 MB" (replace a small txt)
+- [minor] library: failed-replace note "v2 couldn't be processed..." has no dismiss and persists across reloads (replace a ready PDF with a scanned PDF)
+- [nit] drag veil: headline "Drop to add to your library" ghosts over the blurred "Ask your documents" text underneath (dispatch dragenter, light theme)
+- [nit] library: hostile filename "<script>alert(1)</script>.txt" is stored as "script>.txt" (silent rename; safe, but user is not told) (upload that name)
+- [nit] library: header count (20) includes failed docs while chat scope says "17 ready"; reads as a mismatch (upload 3 failing files)
+- [nit] summary tab without key: "We couldn't write one for this document right now" does not say why (no GROQ key); fine in prod, vague in a keyless demo (open Summary with no key)
+- [nit] dev only: Next dev badge "N" overlaps the mobile tab bar and sidebar user card; absent in prod build (390px viewport on next dev)
+- [nit] whitespace-only .txt shows "This document has no readable text." (good) but the card keeps a Remove icon only after reload? not verified
+- [minor] chat: "Show what I searched" on an older refusal shows the CURRENT conversation scope, not the scope used when asked (ask in scope A, refused, change scope, reopen: label changes)
+- [minor] upload: dropping more than 20 files at once accepts 20 and rejects the rest with one toast "uploading too fast, try again in 60 seconds"; rejected files are not queued or retried (drop 26 txt files)
+- [nit] chats: conversations whose cited document was deleted fall back to the title "New chat" after reload, so several unlabelled chats pile up in the sidebar (ask, delete cited doc, reload)
+- [nit] chats: deleting a conversation is immediate, with no confirmation, toast or undo (hover row, click trash)
+- [nit] chat: follow-up "What about the deposit?" is refused in fake mode (no query rewriting in the demo model); only checkable with real Groq
+- [nit] rate-limit: during a burst, the questions that got a 429 disappear from the thread (only the last shows the "busy" card) (send 13 questions fast)
+- [nit] re-verified still present on develop 22add32: common password accepted, duplicate injection cards, "1 pages", "0.0 MB", veil ghosting not rechecked
