@@ -44,7 +44,12 @@ jobs:
         with:
           path: apps/api/.cache/models
           key: embedding-model-multilingual-e5-small-v1
-      - run: npm ci
+      - name: Install dependencies (with network retries: the runner occasionally cannot reach the registry)
+        run: |
+          npm config set fetch-retries 5
+          npm config set fetch-retry-mintimeout 20000
+          npm config set fetch-retry-maxtimeout 120000
+          npm ci
       - name: Enable the pgvector extension
         run: PGPASSWORD=postgres psql -h localhost -U postgres -d lumen_test -c 'CREATE EXTENSION IF NOT EXISTS vector'
       - name: Apply database migrations to the test database
