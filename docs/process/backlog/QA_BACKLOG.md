@@ -85,3 +85,4 @@ Severity guide: **blocker/major** = fix now (assign to a dev). **minor/nit** = t
 | QB-064 | minor | external review #4: GET /documents 500 while processing, seen twice on a cold first ingest. Route code reviewed, no fault found, not reproduced; possibly linked to QB-061. Open, needs logs from the next occurrence |
 | QB-065 | nit | external review #6: stale comments fixed (8 -> 6 chunks, "UI surfacing" hedge, api.ts TODO, ai-log headers). The NOTES.md claim was wrong: `security-isolation.test.ts` exists |
 | QB-066 | nit | external review #7-#12 (topics column, yes/no gate, CSRF token, filename decoding, tsx in production, mock-API e2e): accepted as known limits, listed in README risk 13 |
+| QB-067 | minor | web: the "Only you can see this" topbar pill wrapped onto two lines and spilled out of its 20px border (reported by the owner from a screenshot). FIXED: `.badge` is now `white-space: nowrap; flex-shrink: 0`, with an e2e regression test at 1000px width |
