@@ -1,0 +1,4 @@
+- minor: the "Deleted ..." toast (bottom right) covers the Demo-mode badge while it is shown.
+- minor: demo answers (fake LLM) show a table row without its header in the answer text; the source panel shows the full table.
+- minor: after "Delete" the conversation title is reset to "New chat" server-side while the sidebar title of the open chat only updates after the resync (fine, just note).
+- unverified: Vercel external-rewrite body limit for ~10 MB uploads can only be checked after a real deploy (see docs/deploy.md).

@@ -39,7 +39,7 @@ TypeScript everywhere. `apps/web` Next.js (App Router) + Tailwind. `apps/api` Ex
 - Work on `develop`, or `feature/LUM-xxx-short-name` / `bugfix/...` branches off `develop`, merged with `--no-ff`.
 - **Commits are authored by the repository owner only.** Never add `Co-Authored-By` or "Generated with" lines. Check `git log -1 --format=%an,%ae%n%B` if unsure.
 - **Remote:** `origin` is the private GitHub repo `laxayk/lumen`. The lead pushes `main`, `develop` and every ticket/bugfix/qa branch after every merge or batch of agent reports (`../plan/tools/sync-remote.sh`), so GitHub always mirrors local. Agents still never push.
-- Small commits; suggested message per ticket is in `../plan/backlog/tasks/LUM-xxx.md` (Conventional Commits style).
+- Small commits; suggested message per ticket is in `docs/process/backlog/tasks/LUM-xxx.md` (working copy: `../plan/backlog/tasks/`) (Conventional Commits style).
 
 ## Definition of done (per ticket)
 
@@ -61,7 +61,7 @@ How the build is organised when several AI agents work in parallel:
 
 ## Working with AI (process rules learned the hard way)
 
-- Re-read `../plan/BRIEF.md` before each epic. Keep `plan/PROMPTS.md` and `plan/AI_MISTAKES.md` updated as you go.
+- Re-read `docs/plan/BRIEF.md` before each epic. Keep `docs/ai-log/prompts.md` and `docs/ai-log/ai-mistakes.md` updated as you go (working copies in `../plan/`).
 - **A green build is not proof it works.** Visually check rendered UI and diagrams; run the isolation and leak tests, don't assume them.
 - Do not trust remembered library APIs or model names: check the installed version's types/docs.
 - **Test the contract between modules with real data, end to end.** A signal passed from one module to another (e.g. the gate's `keywordHit`) needs a test that exercises both sides; unit tests with constructed inputs hid a gate that refused nothing.

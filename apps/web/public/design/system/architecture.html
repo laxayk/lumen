@@ -1,0 +1,225 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>System design · Lumen</title>
+<link rel="icon" href="../assets/favicon.svg"><link rel="stylesheet" href="../assets/lumen.css">
+<style>
+body{overflow:auto} .wrap{position:relative;z-index:1;max-width:1240px;margin:0 auto;padding:40px 40px 100px}
+h1{font-size:40px;letter-spacing:-.04em;font-weight:600;margin:10px 0 6px} h2{font-size:22px;letter-spacing:-.02em;margin:0 0 6px;font-weight:600} .sub{color:var(--muted);max-width:820px;margin-bottom:18px}
+section{margin-top:64px} .panel{padding:22px;border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01));border:1px solid var(--line2);margin-top:14px}
+.kicker{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--amber);font-weight:700}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.stepc{padding:13px 15px;display:flex;gap:12px;font-size:13px;color:var(--text2)}.stepc span{font-weight:800;font-size:15px;min-width:18px}.stepc b{color:var(--text);display:block;margin-bottom:2px}
+.layer{padding:14px 16px;border-radius:14px;border:1px solid var(--line2);background:var(--surface);display:flex;gap:14px;align-items:center;margin-bottom:10px}.layer b{min-width:170px}.layer span{color:var(--muted);font-size:13px}
+table.api{font-size:12.5px}table.api td,table.api th{padding:7px 12px}table.api td:first-child{font-family:var(--mono);color:var(--amber)}
+pre{font-family:var(--mono);font-size:12.5px;color:var(--text2);line-height:1.7;background:var(--surface);padding:16px;border-radius:14px;border:1px solid var(--line);overflow:auto}
+.toc{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}.toc a{padding:6px 12px;border-radius:999px;border:1px solid var(--line2);font-size:12.5px;color:var(--text2)}.toc a:hover{border-color:var(--violet)}
+</style></head><body class="scroll"><div class="ambient"></div><div class="grain"></div><div class="wrap">
+<a href="../index.html" style="color:var(--muted);font-size:13px">← Design hub</a>
+<div class="kicker" style="margin-top:18px">Lumen · system design</div><h1>How the pieces fit</h1>
+<p class="sub">Architecture, data flow and data model for the take-home build. Every diagram maps to a decision (D1–D16) in the plan and a user worry in the brief.</p>
+<div class="toc"><a href="#overview">1 Overview</a><a href="#ingest">2 Ingestion</a><a href="#query">3 Question pipeline</a><a href="#data">4 Data model</a><a href="#lifecycle">5 Replace & delete</a><a href="#security">6 Security layers</a><a href="#api">7 API & repo</a></div>
+
+<section id="overview"><div class="kicker">1</div><h2>System overview</h2><p class="sub">Three services on Railway (web, API, Postgres with pgvector) in one project. The browser only ever talks to the Next.js origin; <code>/api/*</code> is proxied to Express so session cookies stay first-party. Embeddings are computed inside the API process, so documents never go to a third party for embedding. Only the few passages retrieved for a question are sent to Groq.</p><div class="panel"><svg viewBox="0 0 1200 520" width="100%" style="max-width:1200px;display:block;margin:0 auto" font-family="Inter,-apple-system,Segoe UI,Arial,sans-serif"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#9aa0c8"/></marker>
+<marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ffb36b"/></marker>
+<marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#7fb5ff"/></marker>
+<linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c83ff"/><stop offset="1" stop-color="#ffb36b"/></linearGradient>
+<filter id="gl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<g>
+<rect x="30" y="210" width="150" height="90" rx="12" fill="#10121c" stroke="#7fb5ff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="44" y="234" fill="#eceef6" font-size="14" font-weight="600">Browser</text>
+<text x="44" y="254" fill="#9096ab" font-size="12">Next.js client</text><text x="44" y="271" fill="#9096ab" font-size="12">cookie session</text></g>
+<g>
+<rect x="240" y="170" width="220" height="170" rx="12" fill="#10121c" stroke="#b18cff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="254" y="194" fill="#eceef6" font-size="14" font-weight="600">Next.js · Railway</text>
+<text x="254" y="214" fill="#9096ab" font-size="12">App Router + Tailwind</text><text x="254" y="231" fill="#9096ab" font-size="12">rewrites /api/* →</text><text x="254" y="248" fill="#9096ab" font-size="12">Express (private network)</text><text x="254" y="265" fill="#9096ab" font-size="12">session guard via /me</text><text x="254" y="282" fill="#9096ab" font-size="12">no secrets on client</text></g>
+<rect x="520" y="40" width="360" height="440" rx="18" fill="#0d0f19" stroke="#ffb36b" stroke-opacity=".5" stroke-width="1.4"/>
+<text x="540" y="68" fill="#ffb36b" font-size="14" font-weight="700">Express API · Railway</text>
+<g>
+<rect x="540" y="88" width="150" height="62" rx="12" fill="#10121c" stroke="#7c83ff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="554" y="112" fill="#eceef6" font-size="13" font-weight="600">Auth</text>
+<text x="554" y="132" fill="#9096ab" font-size="12">argon2 · sessions</text></g>
+<g>
+<rect x="710" y="88" width="150" height="62" rx="12" fill="#10121c" stroke="#7c83ff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="724" y="112" fill="#eceef6" font-size="13" font-weight="600">Documents</text>
+<text x="724" y="132" fill="#9096ab" font-size="12">upload · list · delete</text></g>
+<g>
+<rect x="540" y="168" width="150" height="62" rx="12" fill="#10121c" stroke="#5ee0a0" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="554" y="192" fill="#eceef6" font-size="13" font-weight="600">Ingest worker</text>
+<text x="554" y="212" fill="#9096ab" font-size="12">parse · chunk · embed</text></g>
+<g>
+<rect x="710" y="168" width="150" height="62" rx="12" fill="#10121c" stroke="#5ee0a0" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="724" y="192" fill="#eceef6" font-size="13" font-weight="600">Retrieval</text>
+<text x="724" y="212" fill="#9096ab" font-size="12">hybrid · gate</text></g>
+<g>
+<rect x="540" y="248" width="150" height="62" rx="12" fill="#10121c" stroke="#ffb36b" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="554" y="272" fill="#eceef6" font-size="13" font-weight="600">Chat service</text>
+<text x="554" y="292" fill="#9096ab" font-size="12">prompt · verify cites</text></g>
+<g>
+<rect x="710" y="248" width="150" height="62" rx="12" fill="#10121c" stroke="#ff7a8a" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="724" y="272" fill="#eceef6" font-size="13" font-weight="600">Guards</text>
+<text x="724" y="292" fill="#9096ab" font-size="12">rate limit · Helmet</text></g>
+<g>
+<rect x="540" y="330" width="320" height="62" rx="12" fill="#10121c" stroke="#b18cff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="554" y="354" fill="#eceef6" font-size="13" font-weight="600">Repository layer</text>
+<text x="554" y="374" fill="#9096ab" font-size="12">every query requires user_id (single data-access path)</text></g>
+<g>
+<rect x="540" y="408" width="320" height="56" rx="12" fill="#10121c" stroke="#7fb5ff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="554" y="432" fill="#eceef6" font-size="13" font-weight="600">Local embedder (in-process)</text>
+<text x="554" y="452" fill="#9096ab" font-size="12">multilingual-e5-small · 384 dims</text></g>
+<g>
+<rect x="960" y="90" width="210" height="170" rx="12" fill="#10121c" stroke="#5ee0a0" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="974" y="114" fill="#eceef6" font-size="14" font-weight="600">Postgres · Railway</text>
+<text x="974" y="134" fill="#9096ab" font-size="12">pgvector (vectors)</text><text x="974" y="151" fill="#9096ab" font-size="12">full-text (keywords)</text><text x="974" y="168" fill="#9096ab" font-size="12">files as bytea</text><text x="974" y="185" fill="#9096ab" font-size="12">users · docs · chunks</text><text x="974" y="202" fill="#9096ab" font-size="12">chats · citations</text></g>
+<g>
+<rect x="960" y="320" width="210" height="120" rx="12" fill="#10121c" stroke="#ffb36b" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="974" y="344" fill="#eceef6" font-size="14" font-weight="600">Groq API</text>
+<text x="974" y="364" fill="#9096ab" font-size="12">gpt-oss-120b (answers)</text><text x="974" y="381" fill="#9096ab" font-size="12">gpt-oss-20b (rewrite,</text><text x="974" y="398" fill="#9096ab" font-size="12">summary, fallback)</text></g>
+<path d="M180 255H238" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><text x="209" y="245" fill="#9096ab" font-size="11.5" text-anchor="middle">HTTPS</text>
+<path d="M460 255H518" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><text x="489" y="245" fill="#9096ab" font-size="11.5" text-anchor="middle">/api proxy</text>
+<path d="M880 180H958" fill="none" stroke="#5ee0a0" stroke-width="1.6"  marker-end="url(#ar)"/><text x="919" y="168" fill="#5ee0a0" font-size="11.5" text-anchor="middle">SQL</text><text x="919" y="196" fill="#5ee0a0" font-size="11.5" text-anchor="middle">user_id</text>
+<path d="M880 380H958" fill="none" stroke="#ffb36b" stroke-width="1.6"  marker-end="url(#arA)"/><text x="919" y="368" fill="#ffb36b" font-size="11.5" text-anchor="middle">top</text><text x="919" y="396" fill="#ffb36b" font-size="11.5" text-anchor="middle">passages</text>
+<text x="600" y="506" fill="#9096ab" font-size="12" text-anchor="middle">Only retrieved passages (not whole files) ever leave our server, and only to Groq.</text></svg></div></section>
+
+<section id="ingest"><div class="kicker">2</div><h2>Upload and ingestion</h2><p class="sub">Upload returns immediately; a background worker does the slow work. A failed ingest leaves no chunks behind. On server restart, anything still marked <i>processing</i> is re-queued.</p><div class="panel"><svg viewBox="0 0 1140 618" width="100%" style="max-width:1140px;display:block;margin:0 auto" font-family="Inter,-apple-system,Segoe UI,Arial,sans-serif"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#9aa0c8"/></marker>
+<marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ffb36b"/></marker>
+<marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#7fb5ff"/></marker>
+<linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c83ff"/><stop offset="1" stop-color="#ffb36b"/></linearGradient>
+<filter id="gl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs><rect x="20" y="10" width="140" height="34" rx="9" fill="#10121c" stroke="#7c83ff" stroke-opacity=".5"/><text x="90" y="32" fill="#eceef6" font-size="13" font-weight="600" text-anchor="middle">Browser</text><line x1="90" y1="44" x2="90" y2="588" stroke="rgba(255,255,255,.16)" stroke-dasharray="4 5"/><rect x="260" y="10" width="140" height="34" rx="9" fill="#10121c" stroke="#7c83ff" stroke-opacity=".5"/><text x="330" y="32" fill="#eceef6" font-size="13" font-weight="600" text-anchor="middle">Express API</text><line x1="330" y1="44" x2="330" y2="588" stroke="rgba(255,255,255,.16)" stroke-dasharray="4 5"/><rect x="500" y="10" width="140" height="34" rx="9" fill="#10121c" stroke="#7c83ff" stroke-opacity=".5"/><text x="570" y="32" fill="#eceef6" font-size="13" font-weight="600" text-anchor="middle">Ingest worker</text><line x1="570" y1="44" x2="570" y2="588" stroke="rgba(255,255,255,.16)" stroke-dasharray="4 5"/><rect x="740" y="10" width="140" height="34" rx="9" fill="#10121c" stroke="#7c83ff" stroke-opacity=".5"/><text x="810" y="32" fill="#eceef6" font-size="13" font-weight="600" text-anchor="middle">Embedder</text><line x1="810" y1="44" x2="810" y2="588" stroke="rgba(255,255,255,.16)" stroke-dasharray="4 5"/><rect x="980" y="10" width="140" height="34" rx="9" fill="#10121c" stroke="#7c83ff" stroke-opacity=".5"/><text x="1050" y="32" fill="#eceef6" font-size="13" font-weight="600" text-anchor="middle">Postgres</text><line x1="1050" y1="44" x2="1050" y2="588" stroke="rgba(255,255,255,.16)" stroke-dasharray="4 5"/><path d="M90 76H330" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><text x="210" y="69" fill="#eceef6" font-size="12" text-anchor="middle">POST /documents (file)</text><path d="M330 110h34v22h-34" fill="none" stroke="#ff7a8a" stroke-width="1.5" marker-end="url(#ar)"/><text x="374" y="123" fill="#eceef6" font-size="12">auth · type · size · sha256 dedupe</text><path d="M330 164H1050" fill="none" stroke="#5ee0a0" stroke-width="1.6"  marker-end="url(#ar)"/><text x="690" y="157" fill="#eceef6" font-size="12" text-anchor="middle">INSERT document (status = processing)</text><path d="M330 208H90" fill="none" stroke="#7fb5ff" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arR)"/><text x="210" y="201" fill="#eceef6" font-size="12" text-anchor="middle">202 { id, status: processing }</text><path d="M330 252H570" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><text x="450" y="245" fill="#eceef6" font-size="12" text-anchor="middle">enqueue job (in-process)</text><path d="M570 286h34v22h-34" fill="none" stroke="#ffb36b" stroke-width="1.5" marker-end="url(#arA)"/><text x="614" y="299" fill="#eceef6" font-size="12">parse pages + tables → chunks (keep headers)</text><path d="M570 340H810" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><text x="690" y="333" fill="#eceef6" font-size="12" text-anchor="middle">embed in batches</text><path d="M810 384H570" fill="none" stroke="#7fb5ff" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arR)"/><text x="690" y="377" fill="#eceef6" font-size="12" text-anchor="middle">vectors</text><path d="M570 428H1050" fill="none" stroke="#5ee0a0" stroke-width="1.6"  marker-end="url(#ar)"/><text x="810" y="421" fill="#eceef6" font-size="12" text-anchor="middle">BEGIN · INSERT chunks · (swap old version) · COMMIT</text><path d="M570 462h34v22h-34" fill="none" stroke="#ffb36b" stroke-width="1.5" marker-end="url(#arA)"/><text x="614" y="475" fill="#eceef6" font-size="12">injection scan + summary + questions (20B)</text><path d="M570 516H1050" fill="none" stroke="#5ee0a0" stroke-width="1.6"  marker-end="url(#ar)"/><text x="810" y="509" fill="#eceef6" font-size="12" text-anchor="middle">status = ready  (or failed + reason, no partial chunks)</text><path d="M90 560H330" fill="none" stroke="#7fb5ff" stroke-width="1.6"  marker-end="url(#arR)"/><text x="210" y="553" fill="#eceef6" font-size="12" text-anchor="middle">GET /documents (poll) → ready</text></svg></div>
+<div class="cols"><div class="stepc spot"><span style="color:var(--amber)">T</span><div><b>Tables</b>PDF text items are grouped by y-position into rows and joined with " | ". Table chunks never split mid-table and repeat the header row.</div></div><div class="stepc spot"><span style="color:var(--bad)">!</span><div><b>Rejections (specific, not generic)</b>No text layer (scan), password-protected, corrupt, empty, unsupported type, over 10 MB, duplicate content (same sha256).</div></div></div></section>
+
+<section id="query"><div class="kicker">3</div><h2>Question pipeline: refuse rather than guess</h2><p class="sub">The two red/blue exits are the product's main promise. A question is answered only if retrieval looks relevant (cosine + keyword check) <i>and</i> the model's quotes verify against the source chunks. No streaming, because verification needs the full answer (D1).</p><div class="panel"><svg viewBox="0 0 1200 560" width="100%" style="max-width:1200px;display:block;margin:0 auto" font-family="Inter,-apple-system,Segoe UI,Arial,sans-serif"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#9aa0c8"/></marker>
+<marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ffb36b"/></marker>
+<marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#7fb5ff"/></marker>
+<linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c83ff"/><stop offset="1" stop-color="#ffb36b"/></linearGradient>
+<filter id="gl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<g>
+<rect x="20" y="40" width="150" height="64" rx="12" fill="#10121c" stroke="#7fb5ff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="34" y="64" fill="#eceef6" font-size="14" font-weight="600">Question</text>
+<text x="34" y="84" fill="#9096ab" font-size="12">+ chat history</text></g>
+<g>
+<rect x="220" y="40" width="170" height="64" rx="12" fill="#10121c" stroke="#7c83ff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="234" y="64" fill="#eceef6" font-size="14" font-weight="600">Rewrite follow-up</text>
+<text x="234" y="84" fill="#9096ab" font-size="12">standalone query (20B)</text></g>
+<g>
+<rect x="440" y="40" width="170" height="64" rx="12" fill="#10121c" stroke="#7c83ff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="454" y="64" fill="#eceef6" font-size="14" font-weight="600">Embed query</text>
+<text x="454" y="84" fill="#9096ab" font-size="12">local model</text></g>
+<g>
+<rect x="660" y="20" width="230" height="104" rx="12" fill="#10121c" stroke="#5ee0a0" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="674" y="44" fill="#eceef6" font-size="14" font-weight="600">Hybrid search</text>
+<text x="674" y="64" fill="#9096ab" font-size="12">vector top 20 + full-text top 20</text><text x="674" y="81" fill="#9096ab" font-size="12">WHERE user_id = me</text><text x="674" y="98" fill="#9096ab" font-size="12">AND is_current  [AND doc in scope]</text></g>
+<g>
+<rect x="940" y="40" width="230" height="64" rx="12" fill="#10121c" stroke="#b18cff" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="954" y="64" fill="#eceef6" font-size="14" font-weight="600">Rank (RRF) → top 8</text>
+<text x="954" y="84" fill="#9096ab" font-size="12">ranking only, not gating</text></g>
+<path d="M170 72H218" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><path d="M390 72H438" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><path d="M610 72H658" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><path d="M890 72H938" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/>
+<path d="M1055 104V150H600V176" fill="none" stroke="#9aa0c8" stroke-width="1.6" marker-end="url(#ar)"/>
+<g transform="translate(600 235)"><path d="M0 -58 L170 0 L0 58 L-170 0Z" fill="#10121c" stroke="#ffb36b" stroke-opacity=".7" stroke-width="1.5"/>
+<text y="-8" fill="#eceef6" font-size="13.5" font-weight="700" text-anchor="middle">GATE: top cosine ≥ T1</text><text y="12" fill="#eceef6" font-size="13.5" font-weight="700" text-anchor="middle">OR keyword hit?</text><text y="30" fill="#9096ab" font-size="11" text-anchor="middle">thresholds tuned on eval set</text></g>
+<path d="M430 235H260" fill="none" stroke="#7fb5ff" stroke-width="1.6"  marker-end="url(#arR)"/><text x="345" y="224" fill="#7fb5ff" font-size="11.5" text-anchor="middle">no</text>
+<g>
+<rect x="60" y="205" width="200" height="64" rx="12" fill="#10121c" stroke="#7fb5ff" stroke-opacity="0.55" stroke-width="1.3" stroke-dasharray="5 4"/>
+<text x="74" y="229" fill="#eceef6" font-size="14" font-weight="600">Refusal (no LLM call)</text>
+<text x="74" y="249" fill="#9096ab" font-size="12">"I couldn't find this…"</text></g>
+<path d="M600 293V330" fill="none" stroke="#5ee0a0" stroke-width="1.6"  marker-end="url(#ar)"/><text x="618" y="316" fill="#5ee0a0" font-size="11.5" text-anchor="start">yes</text>
+<g>
+<rect x="430" y="330" width="340" height="70" rx="12" fill="#10121c" stroke="#ffb36b" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="444" y="354" fill="#eceef6" font-size="14" font-weight="600">Prompt</text>
+<text x="444" y="374" fill="#9096ab" font-size="12">rules + passages inside &lt;doc> delimiters</text><text x="444" y="391" fill="#9096ab" font-size="12">document text = untrusted data</text></g>
+<path d="M600 400V428" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/>
+<g>
+<rect x="430" y="428" width="340" height="66" rx="12" fill="#10121c" stroke="#ffb36b" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="444" y="452" fill="#eceef6" font-size="14" font-weight="600">Groq 120B → JSON</text>
+<text x="444" y="472" fill="#9096ab" font-size="12">{ answerable, answer, citations[{chunkId, quote}] }</text><text x="444" y="489" fill="#9096ab" font-size="12">429 → retry, then 20B fallback</text></g>
+<path d="M770 461H860" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/>
+<g>
+<rect x="860" y="428" width="310" height="66" rx="12" fill="#10121c" stroke="#ff7a8a" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="874" y="452" fill="#eceef6" font-size="14" font-weight="600">Verify citations</text>
+<text x="874" y="472" fill="#9096ab" font-size="12">each quote must appear in its chunk</text><text x="874" y="489" fill="#9096ab" font-size="12">drop bad cites · none left → refuse</text></g>
+<path d="M1015 494V525H600" fill="none" stroke="#5ee0a0" stroke-width="1.6"  marker-end="url(#ar)"/>
+<g>
+<rect x="430" y="505" width="340" height="46" rx="12" fill="#10121c" stroke="#5ee0a0" stroke-opacity="0.55" stroke-width="1.3" />
+<text x="444" y="529" fill="#eceef6" font-size="13.5" font-weight="600">Save + return answer with sources</text>
+</g>
+<path d="M1015 428V380H1100" fill="none"/>
+<text x="1100" y="330" fill="#7fb5ff" font-size="11.5" text-anchor="middle">any failure → Refusal</text>
+<path d="M1090 428V235H774" fill="none" stroke="#7fb5ff" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arR)"/>
+</svg></div></section>
+
+<section id="data"><div class="kicker">4</div><h2>Data model</h2><p class="sub">One Postgres holds everything, so deleting a document is a single cascade. <code>message_citations</code> keeps quoted snippets so history stays readable, which is why delete must scrub it explicitly.</p><div class="panel"><svg viewBox="0 0 1200 690" width="100%" style="max-width:1200px;display:block;margin:0 auto" font-family="Inter,-apple-system,Segoe UI,Arial,sans-serif"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#9aa0c8"/></marker>
+<marker id="arA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ffb36b"/></marker>
+<marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#7fb5ff"/></marker>
+<linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c83ff"/><stop offset="1" stop-color="#ffb36b"/></linearGradient>
+<filter id="gl" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<g><rect x="20" y="20" width="250" height="124" rx="12" fill="#10121c" stroke="#7c83ff" stroke-opacity=".55" stroke-width="1.3"/>
+<rect x="20" y="20" width="250" height="30" rx="12" fill="#7c83ff" fill-opacity=".16"/><text x="34" y="40" fill="#eceef6" font-size="13.5" font-weight="700">users</text>
+<text x="34" y="70" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">PK id uuid</text><text x="34" y="89" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">email unique</text><text x="34" y="108" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">password_hash (argon2)</text><text x="34" y="127" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">created_at</text></g>
+<g><rect x="20" y="190" width="250" height="105" rx="12" fill="#10121c" stroke="#7c83ff" stroke-opacity=".55" stroke-width="1.3"/>
+<rect x="20" y="190" width="250" height="30" rx="12" fill="#7c83ff" fill-opacity=".16"/><text x="34" y="210" fill="#eceef6" font-size="13.5" font-weight="700">sessions</text>
+<text x="34" y="240" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">PK id (hashed token)</text><text x="34" y="259" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK user_id</text><text x="34" y="278" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">expires_at</text></g>
+<g><rect x="330" y="20" width="270" height="257" rx="12" fill="#10121c" stroke="#5ee0a0" stroke-opacity=".55" stroke-width="1.3"/>
+<rect x="330" y="20" width="270" height="30" rx="12" fill="#5ee0a0" fill-opacity=".16"/><text x="344" y="40" fill="#eceef6" font-size="13.5" font-weight="700">documents</text>
+<text x="344" y="70" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">PK id uuid (unguessable)</text><text x="344" y="89" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK user_id  (indexed)</text><text x="344" y="108" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">name, version int</text><text x="344" y="127" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">is_current bool</text><text x="344" y="146" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">status: processing|ready|failed</text><text x="344" y="165" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">error text null</text><text x="344" y="184" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">sha256, mime, size, pages</text><text x="344" y="203" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">file bytea  (&lt;=10 MB)</text><text x="344" y="222" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">summary, suggested_questions</text><text x="344" y="241" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">injection_flags jsonb</text><text x="344" y="260" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">created_at</text></g>
+<g><rect x="660" y="20" width="290" height="219" rx="12" fill="#10121c" stroke="#5ee0a0" stroke-opacity=".55" stroke-width="1.3"/>
+<rect x="660" y="20" width="290" height="30" rx="12" fill="#5ee0a0" fill-opacity=".16"/><text x="674" y="40" fill="#eceef6" font-size="13.5" font-weight="700">chunks</text>
+<text x="674" y="70" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">PK id uuid</text><text x="674" y="89" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK document_id ON DELETE CASCADE</text><text x="674" y="108" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK user_id  (denormalised, filtered)</text><text x="674" y="127" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">is_current  (mirrors document)</text><text x="674" y="146" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">page int, section text</text><text x="674" y="165" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">kind: text | table</text><text x="674" y="184" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">content text</text><text x="674" y="203" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">embedding vector(384)  HNSW</text><text x="674" y="222" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">tsv tsvector  GIN</text></g>
+<g><rect x="330" y="340" width="240" height="143" rx="12" fill="#10121c" stroke="#b18cff" stroke-opacity=".55" stroke-width="1.3"/>
+<rect x="330" y="340" width="240" height="30" rx="12" fill="#b18cff" fill-opacity=".16"/><text x="344" y="360" fill="#eceef6" font-size="13.5" font-weight="700">conversations</text>
+<text x="344" y="390" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">PK id</text><text x="344" y="409" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK user_id</text><text x="344" y="428" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">title</text><text x="344" y="447" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">scope_document_ids[]</text><text x="344" y="466" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">created_at</text></g>
+<g><rect x="660" y="300" width="290" height="181" rx="12" fill="#10121c" stroke="#b18cff" stroke-opacity=".55" stroke-width="1.3"/>
+<rect x="660" y="300" width="290" height="30" rx="12" fill="#b18cff" fill-opacity=".16"/><text x="674" y="320" fill="#eceef6" font-size="13.5" font-weight="700">messages</text>
+<text x="674" y="350" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">PK id</text><text x="674" y="369" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK conversation_id CASCADE</text><text x="674" y="388" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK user_id</text><text x="674" y="407" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">role: user | assistant</text><text x="674" y="426" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">status: ok | refused | removed</text><text x="674" y="445" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">content  (cleared if source deleted)</text><text x="674" y="464" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">model, created_at</text></g>
+<g><rect x="660" y="520" width="290" height="143" rx="12" fill="#10121c" stroke="#ffb36b" stroke-opacity=".55" stroke-width="1.3"/>
+<rect x="660" y="520" width="290" height="30" rx="12" fill="#ffb36b" fill-opacity=".16"/><text x="674" y="540" fill="#eceef6" font-size="13.5" font-weight="700">message_citations</text>
+<text x="674" y="570" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">PK id</text><text x="674" y="589" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK message_id CASCADE</text><text x="674" y="608" fill="#ffb36b" font-size="11.8" font-family="ui-monospace,Menlo,monospace">FK document_id  ON DELETE CASCADE</text><text x="674" y="627" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">doc_name, doc_version, page</text><text x="674" y="646" fill="#9096ab" font-size="11.8" font-family="ui-monospace,Menlo,monospace">quote text  (scrubbed on delete)</text></g>
+<path d="M145 144V188" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><text x="160" y="170" fill="#9096ab" font-size="11.5" text-anchor="start">has</text>
+<path d="M270 70H328" fill="none" stroke="#9aa0c8" stroke-width="1.6"  marker-end="url(#ar)"/><text x="299" y="62" fill="#9096ab" font-size="11.5" text-anchor="middle">owns</text>
+<path d="M600 70H658" fill="none" stroke="#5ee0a0" stroke-width="1.6"  marker-end="url(#ar)"/><text x="629" y="62" fill="#5ee0a0" font-size="11.5" text-anchor="middle">has</text>
+<path d="M570 410H658" fill="none" stroke="#b18cff" stroke-width="1.6"  marker-end="url(#ar)"/><text x="614" y="402" fill="#b18cff" font-size="11.5" text-anchor="middle">has</text>
+<path d="M805 481V518" fill="none" stroke="#ffb36b" stroke-width="1.6"  marker-end="url(#arA)"/><text x="822" y="505" fill="#ffb36b" font-size="11.5" text-anchor="start">cites</text>
+<path d="M590 277V590H658" fill="none" stroke="#ffb36b" stroke-width="1.6"  marker-end="url(#arA)"/><text x="600" y="440" fill="#ffb36b" font-size="11.5" text-anchor="start">cited doc</text>
+<text x="1000" y="60" fill="#9096ab" font-size="12">Every table with user data carries user_id.</text>
+<text x="1000" y="80" fill="#9096ab" font-size="12">Repository functions take userId as a</text>
+<text x="1000" y="97" fill="#9096ab" font-size="12">required first argument: no userId, no query.</text>
+<text x="1000" y="135" fill="#ffb36b" font-size="12">Optional 2nd layer: Postgres RLS policy</text>
+<text x="1000" y="152" fill="#ffb36b" font-size="12">user_id = current_setting(...).</text></svg></div></section>
+
+<section id="lifecycle"><div class="kicker">5</div><h2>Replace a version · Delete a document</h2><p class="sub">Both are transactions, so users never see a half-state where old and new content can both answer.</p>
+<div class="cols"><div><div class="kicker" style="color:var(--violet)">Replace (same filename)</div>
+<div style="display:grid;gap:10px;margin-top:10px"><div class="stepc spot"><span style="color:#b18cff">1</span><div><b>Detect</b><div>Same user + same name → offer Replace. Same sha256 → "already uploaded".</div></div></div><div class="stepc spot"><span style="color:#b18cff">2</span><div><b>Ingest v(n+1) as is_current = false</b><div>Not searchable yet. Old version keeps answering until the new one is ready.</div></div></div><div class="stepc spot"><span style="color:#b18cff">3</span><div><b>Atomic swap (one transaction)</b><div>Delete old chunks + file, flip is_current on the new version.</div></div></div><div class="stepc spot"><span style="color:#b18cff">4</span><div><b>Label history</b><div>Old answers remain, labelled "from v2". Old quotes stay only in already-saved chat text.</div></div></div></div></div>
+<div><div class="kicker" style="color:var(--bad)">Delete (derived-data inventory, plan §6a)</div>
+<div style="display:grid;gap:10px;margin-top:10px"><div class="stepc spot"><span style="color:#ff7a8a">1</span><div><b>Authorise</b><div>Row must belong to the session user, else 404 (no existence leak).</div></div></div><div class="stepc spot"><span style="color:#ff7a8a">2</span><div><b>One transaction</b><div>Delete document (file, summary, questions, hash) → cascades to chunks, vectors, citations.</div></div></div><div class="stepc spot"><span style="color:#ff7a8a">3</span><div><b>Clear dependent answers</b><div>Messages that cited it → status "removed", content cleared; titles regenerated.</div></div></div><div class="stepc spot"><span style="color:#ff7a8a">4</span><div><b>Evict + verify</b><div>Drop queue/cache entries. Test asserts: search empty, no rows, no text left in chat. README notes DB backups.</div></div></div></div></div></div></section>
+
+<section id="security"><div class="kicker">6</div><h2>Security layers</h2><p class="sub">Privacy is enforced in several places so one mistake does not leak data. The two-user isolation test exercises layers 3 and 4 on every route.</p>
+<div style="margin-top:14px">
+<div class="layer"><b style="color:var(--cool)">1 · Edge</b><span>Helmet, strict CORS, body/file size caps, per-IP and per-user rate limits on login, upload and chat (also protects the free LLM quota).</span></div>
+<div class="layer"><b style="color:var(--indigo)">2 · Authentication</b><span>argon2 password hashes, httpOnly + Secure + SameSite session cookie, random session tokens stored hashed, expiry and logout.</span></div>
+<div class="layer"><b style="color:var(--violet)">3 · Authorisation</b><span>One repository layer: every function takes userId first. Routes never build raw queries. Unguessable UUIDs, and 404 (not 403) for foreign IDs to prevent IDOR probing.</span></div>
+<div class="layer"><b style="color:var(--good)">4 · Data</b><span>user_id on every table, FK cascades, vector search always filtered by user_id and is_current. Optional Postgres RLS as a second net.</span></div>
+<div class="layer"><b style="color:var(--amber)">5 · LLM</b><span>Document text is untrusted: delimited, instructed to be ignored as commands, injection scan flags documents, answers must pass quote verification.</span></div>
+<div class="layer"><b style="color:var(--bad)">6 · Hygiene</b><span>Never log document content or keys. .env.example only; secrets in host env vars. Disclose the Groq trade-off at signup (D5).</span></div></div></section>
+
+<section id="api"><div class="kicker">7</div><h2>API surface and repo layout</h2>
+<div class="cols"><div class="panel" style="margin-top:0"><table class="api"><tr><th>Endpoint</th><th>Purpose</th></tr>
+<tr><td>POST /auth/signup · /login · /logout</td><td>Account + session</td></tr><tr><td>GET /me</td><td>Current user</td></tr>
+<tr><td>POST /documents</td><td>Upload (multipart), returns 202</td></tr><tr><td>GET /documents</td><td>Library with status</td></tr>
+<tr><td>GET /documents/:id</td><td>Status, summary, questions</td></tr><tr><td>POST /documents/:id/replace</td><td>New version (atomic swap)</td></tr>
+<tr><td>DELETE /documents/:id</td><td>Hard delete + scrub</td></tr><tr><td>GET /documents/:id/chunks/:cid</td><td>Source passage for a citation</td></tr>
+<tr><td>GET/POST /conversations</td><td>List / create</td></tr><tr><td>POST /conversations/:id/messages</td><td>Ask (full verified answer)</td></tr>
+<tr><td>DELETE /conversations/:id</td><td>Delete chat</td></tr></table></div>
+<pre>lumen/
+├─ apps/
+│  ├─ web/            Next.js + Tailwind
+│  │  ├─ app/         routes: /, /signup, /app
+│  │  ├─ components/  library, chat, sources, dialogs
+│  │  └─ styles/      tokens (light-in-the-dark)
+│  └─ api/            Express (TypeScript)
+│     ├─ routes/      auth, documents, chat
+│     ├─ ingest/      parse, tables, chunk, embed, worker
+│     ├─ rag/         retrieve, gate, prompt, verify
+│     ├─ repo/        user-scoped data access
+│     └─ db/          drizzle schema + migrations
+├─ packages/shared/   zod schemas + types
+├─ docs/              AI_SETUP.md, ai-log/
+├─ docker-compose.yml one command: db + api + web
+├─ CLAUDE.md
+└─ README.md</pre></div></section>
+</div><script src="../assets/lumen.js"></script></body></html>
