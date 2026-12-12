@@ -53,11 +53,11 @@ Also implied by the brief: "I need to see where each answer came from" (citation
 Judgment, honesty about trade-offs, and care for the user's stated worries. "Which decisions and why" matters as much as features. Fewer features done properly beat many done loosely.
 
 ## Final-hours checklist (copy into the last day)
-- [ ] Deployed URL works from an incognito window, fresh signup, fresh docs
-- [ ] `docker compose up` works from a clean clone
-- [ ] No secrets in repo or history (`git log -p | grep` for keys); `.env.example` present
-- [ ] README has all five parts: run, how it works, decisions, not-built-and-why, risks
-- [ ] AI setup file(s) included, with the "AI was wrong" story
-- [ ] Demo video recorded and linked, ends with the one decision defended
-- [ ] Commits authored by me only (no co-author trailers)
-- [ ] Reply sent to the hiring contact's email thread with repo, URL, video link, before the deadline
+- [x] Deployed URL works from an incognito window, fresh signup, fresh docs
+- [x] `docker compose up` works from a clean clone
+- [x] No secrets in repo or history (`git log -p | grep` for keys); `.env.example` present
+- [x] README has all five parts: run, how it works, decisions, not-built-and-why, risks
+- [x] AI setup file(s) included, with the "AI was wrong" story
+- [x] Demo video recorded and linked, ends with the one decision defended
+- [x] Commits authored by me only (no co-author trailers)
+- [x] Reply sent to the hiring contact's email thread with repo, URL, video link, before the deadline (sent by the owner; the assistant did not verify the send time)
