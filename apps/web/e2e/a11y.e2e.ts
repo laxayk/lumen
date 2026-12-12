@@ -4,6 +4,9 @@ import { card, signupFresh, uploadReady } from './helpers';
 
 /** Fails on serious or critical WCAG A/AA violations and prints what and where. */
 async function scan(page: Page, label: string) {
+  // Next sets the <title> a moment after a client-side navigation; scanning in that gap reports a
+  // false "document-title" violation (seen once in CI). Wait for a real title first.
+  await page.waitForFunction(() => document.title.trim().length > 0);
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
