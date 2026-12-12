@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Replace version dialog · Lumen design</title><link rel="icon" href="../assets/favicon.svg"><link rel="stylesheet" href="../assets/lumen.css"></head>
+<body class=""><div class="ambient"></div><div class="grain"></div>
+
+<div class="app">
+<aside class="pane sidebar">
+  <div class="brand"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="s-l" x1="14" y1="12" x2="52" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8f96ff"/><stop offset=".55" stop-color="#b790ff"/><stop offset="1" stop-color="#ffb36b"/>
+    </linearGradient>
+    <linearGradient id="s-t" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#171a2b"/><stop offset="1" stop-color="#0a0b12"/>
+    </linearGradient>
+    <linearGradient id="s-b" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7c83ff" stop-opacity=".55"/><stop offset="1" stop-color="#ffb36b" stop-opacity=".35"/>
+    </linearGradient>
+    <radialGradient id="s-g" cx="46" cy="44" r="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffb36b" stop-opacity=".85"/><stop offset=".45" stop-color="#b790ff" stop-opacity=".28"/><stop offset="1" stop-color="#7c83ff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="s-c"><rect x="2" y="2" width="60" height="60" rx="17"/></clipPath>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#s-t)"/>
+  <g clip-path="url(#s-c)">
+    <circle cx="46" cy="44" r="22" fill="url(#s-g)"/>
+  </g>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="16.4" fill="none" stroke="url(#s-b)" stroke-width="1.5"/>
+  <path d="M22 16 V44 H41" fill="none" stroke="url(#s-l)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="47.5" cy="44" r="4.2" fill="#fff6e8"/>
+  <circle cx="47.5" cy="44" r="6.6" fill="none" stroke="#ffd2a0" stroke-opacity=".55" stroke-width="1.2"/>
+  <path d="M47.5 33.5v3M47.5 51.5v3M57 44h-3M41 44h-.5M54.2 37.3l-2.1 2.1M54.2 50.7l-2.1-2.1" stroke="#ffd9b0" stroke-opacity=".8" stroke-width="1.4" stroke-linecap="round"/>
+</svg>
+<b>lumen</b></div>
+  <button class="btn primary" style="justify-content:center"><i data-i="plus"></i> New chat <kbd style="margin-left:auto;background:rgba(0,0,0,.12);border-color:rgba(0,0,0,.15);color:#2a2540">⌘K</kbd></button>
+  <div class="dropzone"><div class="orbmini"><i data-i="upload"></i></div><div><b style="color:var(--text);font-weight:600">Drop files to add</b><br>PDF, DOCX, TXT, MD · up to 10 MB</div></div>
+  <div class="section-label"><span>Library</span><span>3</span></div>
+  <div class="doclist"><div class="doc spot ready active"><div class="row"><div class="ico"><i data-i="file"></i></div><div style="min-width:0"><div class="name">Employment_Agreement.pdf</div><div class="meta">24 pages · 2 hours ago</div></div><div class="tools"><button class="icon-btn" title="Replace with new version"><i data-i="refresh"></i></button><button class="icon-btn" title="Delete"><i data-i="trash"></i></button></div></div><div style="display:flex;gap:6px"><span class="badge good"><span class="dot"></span>Ready</span><span class="badge v">v2</span></div></div><div class="doc spot ready"><div class="row"><div class="ico"><i data-i="table"></i></div><div style="min-width:0"><div class="name">Q3_Financial_Report.pdf</div><div class="meta">61 pages · yesterday</div></div></div><div style="display:flex;gap:6px"><span class="badge good"><span class="dot"></span>Ready</span><span class="badge">Tables detected · 38</span></div></div><div class="doc spot ready"><div class="row"><div class="ico"><i data-i="file"></i></div><div style="min-width:0"><div class="name">Vendor_Contract_Draft.pdf</div><div class="meta">12 pages · 3 days ago</div></div></div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge good"><span class="dot"></span>Ready</span><span class="badge warn"><i data-i="alert"></i>Instruction-like text found</span></div></div></div>
+  <div class="user"><div class="avatar">LK</div><div style="min-width:0;flex:1"><div style="font-weight:600;font-size:13px">Lakshay</div><div style="font-size:11.5px;color:var(--muted)">Private workspace</div></div><button class="icon-btn" data-toggle-theme title="Toggle theme"><i data-i="sun"></i></button></div>
+</aside>
+<main class="pane center">
+<div class="topbar"><button class="icon-btn"><i data-i="menu"></i></button><h1>Employment terms</h1><span class="scope"><i data-i="layers"></i>All documents · 4 ready<i data-i="down" style="color:var(--faint)"></i></span><span style="margin-left:auto;display:flex;gap:6px;align-items:center"><span class="badge"><i data-i="lock"></i>Only you can see this</span><button class="icon-btn" data-toggle-panel title="Show or hide sources panel (])"><i data-i="panel"></i></button><button class="icon-btn"><i data-i="moreh"></i></button></span></div><div class="chat"><div class="thread">
+<div class="msg-user">What's the notice period for termination?</div>
+<div class="answer"><div class="head"><span class="dot"></span>GROUNDED ANSWER</div>
+<p>Either party can end the agreement with <b>60 days' written notice</b>.<button class="cite" data-src="s1">1</button> During the <b>3-month probation period</b> the notice is shorter: <b>14 days</b>.<button class="cite" data-src="s2">2</button></p>
+<p style="color:var(--muted);font-size:13px">If the company terminates for cause, the agreement doesn't require notice.<button class="cite" data-src="s1">1</button></p>
+<div class="foot"><span class="badge good"><i data-i="shield"></i>Quotes verified</span><span>2 sources · Employment_Agreement.pdf v2</span></div></div></div></div>
+<div class="composer-wrap"><div class="composer"><textarea placeholder="Ask anything about your documents…" rows="1"></textarea><button class="btn ghost sm"><i data-i="layers"></i>All documents</button><button class="send"><i data-i="send"></i></button></div>
+<div class="composer-hint"><span>Answers come only from your documents, with sources.</span><span><kbd>↵</kbd> send · <kbd>⇧↵</kbd> newline</span></div></div></main>
+<aside class="pane sources">
+  <div class="tabs"><button class="on">Sources</button><button>Summary</button></div>
+  <div class="section-label"><span>Where this came from</span><span>3 passages</span></div>
+  <div class="src spot" data-id="s1"><div class="sh"><span class="cite" style="cursor:default">1</span><b>Employment_Agreement.pdf</b><span class="badge v">v2</span><span style="margin-left:auto">p. 7</span></div>
+    <div class="pagehint"><i data-i="book"></i>§ 9.2 Termination</div>
+    <div class="passage">…without prejudice to accrued rights. <mark>Either party may terminate this Agreement by giving the other party sixty (60) days' prior written notice.</mark> The Company may terminate immediately for Cause, as defined in Schedule B, without notice or payment in lieu.</div><div class="ctx"><b>Context</b> &hellip;9.1 This Agreement may be ended as set out in this clause. <mark>9.2 Either party may terminate &hellip; sixty (60) days' prior written notice.</mark> 9.3 Termination does not affect rights accrued before the termination date, including unpaid salary and accrued leave&hellip;</div><div class="ctxlink"><i data-i="eye"></i>Hide context</div></div>
+  <div class="src spot" data-id="s2"><div class="sh"><span class="cite" style="cursor:default">2</span><b>Employment_Agreement.pdf</b><span class="badge v">v2</span><span style="margin-left:auto">p. 4</span></div>
+    <div class="pagehint"><i data-i="book"></i>§ 4.1 Probationary Period</div>
+    <div class="passage">The first three (3) months of employment constitute the Probationary Period. <mark>During the Probationary Period, either party may terminate employment with fourteen (14) days' written notice.</mark></div><div class="ctxlink"><i data-i="eye"></i>View in context</div></div>
+  <div class="src spot" data-id="s3"><div class="sh"><span class="cite" style="cursor:default">3</span><b>Q3_Financial_Report.pdf</b><span style="margin-left:auto">p. 12</span></div>
+    <div class="pagehint"><i data-i="table"></i>Table 4 · Revenue by region (USD)</div>
+    <div class="passage">Region | Q3 Revenue | YoY<br>North America | $48.2M | +12%<br><mark>EMEA | $31.7M | +8%</mark><br>APAC | $22.4M | +21%</div><div class="ctxlink"><i data-i="eye"></i>View in context</div></div>
+  
+</aside></div>
+<div class="scrim"><div class="dialog"><div style="display:flex;gap:12px;align-items:center"><div class="avatar" style="background:rgba(177,140,255,.15);color:var(--violet);border:1px solid rgba(177,140,255,.4)"><i data-i="refresh"></i></div><div><h3>Replace Employment_Agreement.pdf?</h3><div style="color:var(--muted);font-size:12.5px">You already have a document with this name.</div></div></div>
+<div class="vs"><div class="card old"><b>Current · v2</b>24 pages · uploaded 2 hours ago<br><span style="color:var(--bad)">Will be deleted</span></div><div style="text-align:center;color:var(--faint)"><i data-i="chevron"></i></div><div class="card new"><b>New · v3</b>26 pages · Employment_Agreement_final.pdf<br><span style="color:var(--good)">Becomes the only version</span></div></div>
+<div class="checklist"><div><i data-i="x"></i>v2's text, search index and file are removed once v3 is ready</div><div style="color:var(--text2)"><i data-i="check" style="color:var(--good)"></i>Answers will come only from v3</div><div style="color:var(--text2)"><i data-i="info" style="color:var(--cool)"></i>Earlier chat answers stay and are labelled “from v2”</div></div>
+<div class="actions"><button class="btn">Keep both separately</button><button class="btn">Cancel</button><button class="btn primary">Replace with v3</button></div></div></div>
+<script>window.NOTES=[{"sel":".dialog","t":"Same filename detected, so we offer a replace instead of silently creating a duplicate. The user sees exactly what changes.","dx":10,"dy":10},{"sel":".vs .card.old","t":"The old version is permanently removed once the new one is ready (atomic swap). No window where both answer.","dx":6,"dy":4},{"sel":".checklist","t":"States the consequence in plain language, including that earlier answers stay but are labelled with their version.","dx":6,"dy":4}];</script><script src="../assets/lumen.js"></script></body></html>

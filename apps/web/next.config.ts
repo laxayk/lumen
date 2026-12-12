@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   // Next buffers proxied request bodies and silently TRUNCATES past this limit (default 10 MiB, i.e. exactly
   // the max upload before multipart overhead). Uploads are capped at 10 MB by the API, so allow headroom.
   experimental: { proxyClientMaxBodySize: '16mb' },
+  // Static design pages live in public/design (linked from the README, not from the app UI).
+  // A redirect, not a rewrite, so the hub's relative links resolve under /design/.
+  async redirects() {
+    return [{ source: '/design', destination: '/design/index.html', permanent: false }];
+  },
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiUrl}/:path*` }];
   }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 72" width="560" height="144" role="img" aria-label="Lumen">
+  <defs>
+    <linearGradient id="lf-l" x1="14" y1="12" x2="52" y2="50" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8f96ff"/><stop offset=".55" stop-color="#b790ff"/><stop offset="1" stop-color="#ffb36b"/></linearGradient>
+    <linearGradient id="lf-t" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#171a2b"/><stop offset="1" stop-color="#0a0b12"/></linearGradient>
+    <radialGradient id="lf-g" cx="46" cy="44" r="22" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffb36b" stop-opacity=".85"/><stop offset=".45" stop-color="#b790ff" stop-opacity=".28"/><stop offset="1" stop-color="#7c83ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="lf-w" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f4f5fb"/><stop offset="1" stop-color="#d9dcf5"/></linearGradient>
+    <clipPath id="lf-c"><rect x="2" y="2" width="60" height="60" rx="17"/></clipPath>
+  </defs>
+  <g transform="translate(4 4)">
+    <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#lf-t)"/>
+    <g clip-path="url(#lf-c)"><circle cx="46" cy="44" r="22" fill="url(#lf-g)"/></g>
+    <path d="M22 16 V44 H41" fill="none" stroke="url(#lf-l)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="47.5" cy="44" r="4.2" fill="#fff6e8"/>
+    <circle cx="47.5" cy="44" r="6.6" fill="none" stroke="#ffd2a0" stroke-opacity=".55" stroke-width="1.2"/>
+  </g>
+  <text x="84" y="49" font-family="Inter, 'SF Pro Display', -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="600" letter-spacing="-1.2" fill="url(#lf-w)">lumen</text>
+</svg>

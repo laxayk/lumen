@@ -1,0 +1,140 @@
+[
+  {
+    "file": "01-landing",
+    "title": "Landing",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "Plain promise first: answers from your own files, with proof. \"Light\" is the metaphor and the product (cited passages light up).",
+      "The hero is the product: a real grounded answer with a citation chip and a \"quotes verified\" badge, not a stock illustration.",
+      "Trust signals map to the six user worries: private, cited, deletable, version-safe.",
+      "Three cards with cursor spotlight borders. Copy speaks to the user quotes in the brief."
+    ]
+  },
+  {
+    "file": "02-signup",
+    "title": "Sign up",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "Left side repeats the core promise in the user's own words (\"wrong answer is worse than no answer\").",
+      "Honest privacy note (decision D5): passages are sent to the LLM provider to write answers. Embeddings stay on our server. Stated at signup, not buried.",
+      "Single primary action. Email + password only; no OAuth in v1 (documented non-goal)."
+    ]
+  },
+  {
+    "file": "03-workspace-empty",
+    "title": "Empty workspace",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "The orb is the \"Lumos\" moment: it sits dim and breathing until the first file lands, then ignites.",
+      "Upload is always one drag away. Accepted types and the size cap are shown up front.",
+      "Before any document: suggested first steps. After upload these become document-specific questions generated from the summary.",
+      "Right panel stays calm and explains itself instead of showing a blank void."
+    ]
+  },
+  {
+    "file": "04-workspace-chat",
+    "title": "Workspace: grounded answer",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "Library with status pills and version badges. \"Tables detected\" tells the user their table-heavy PDF was handled as tables. Hover shows Replace / Delete.",
+      "Scope selector: ask across all documents or pick one. Prevents cross-document confusion and makes versions explicit.",
+      "A grounded answer glows warm. Citation chips are inline. Footer shows \"Quotes verified\": the server really checked each quote against the chunk.",
+      "Clicking a citation lights its passage (highlighted quote, page, section) and dims the other sources. \"View in context\" expands the text before and after it (replaces a full document viewer, decision D13). This is where the Lumos metaphor meets the core feature.",
+      "Composer glows on focus. Scope chip repeats what will be searched. No streaming: the answer appears once verified (decision D1).",
+      "A constant, quiet privacy reminder. The panel icon beside it collapses or reopens the right panel."
+    ]
+  },
+  {
+    "file": "05-not-found",
+    "title": "Not found state",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "A refusal is a designed state, not an error: cool, dashed, calm. Users learn at a glance that cool = \"not in your documents\", warm = grounded.",
+      "Gives a next step: closest topics found, or a rephrase. Never invents an answer.",
+      "While a question is processed we show a pulsing orb and plain-language stages. The answer arrives complete (no streaming).",
+      "Even a refusal is transparent: it shows the closest passages searched and why they were not enough."
+    ]
+  },
+  {
+    "file": "06-upload-states",
+    "title": "Upload and processing states",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "Dragging a file anywhere shows a full-page drop target with the orb glow.",
+      "Live progress with plain-language steps (reading page N of M, then indexing). The doc cannot be asked about until it is Ready.",
+      "Failures are specific and honest: a scanned PDF explains why and what is supported, instead of a generic error. No partial data is kept.",
+      "Injection scan: if a document contains instruction-like text, we flag it so the user knows what is inside files written by others."
+    ]
+  },
+  {
+    "file": "07-replace-version",
+    "title": "Replace version dialog",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "Same filename detected, so we offer a replace instead of silently creating a duplicate. The user sees exactly what changes.",
+      "The old version is permanently removed once the new one is ready (atomic swap). No window where both answer.",
+      "States the consequence in plain language, including that earlier answers stay but are labelled with their version."
+    ]
+  },
+  {
+    "file": "08-delete-confirm",
+    "title": "Delete confirmation",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "Delete is explicit about everything derived from the document (matches the derived-data inventory in the plan, section 6a).",
+      "Lists what will be removed, including summary, suggested questions and answers that relied on the document.",
+      "After deletion the user gets a confirmation. Backups note lives in the README and privacy page."
+    ]
+  },
+  {
+    "file": "09-mobile",
+    "title": "Mobile",
+    "w": 520,
+    "h": 920,
+    "notes": [
+      "On phones the three panes become three tabs: Chat, Library, Sources. Tapping a citation jumps to Sources with the passage lit.",
+      "Same warm \"grounded\" treatment, compact padding."
+    ]
+  },
+  {
+    "file": "10-light-theme",
+    "title": "Light theme",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "Light theme ships too. Same structure; glows soften to tints so contrast stays AA. Toggle in the profile card.",
+      "Grounded vs refusal colours keep their meaning in both themes (warm amber vs cool blue)."
+    ]
+  },
+  {
+    "file": "11-summary-tab",
+    "title": "Summary tab",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "The summary is labelled AI-generated and is never used as a source for answers. It is built from a spread of chunks, not just the first page.",
+      "Directly answers \"half my documents were written by other people\": shows what the scan found and where, and states that Lumen treats it as plain text and will not follow it.",
+      "Suggested questions are generated per document. Clicking one asks it, scoped to this document.",
+      "Only two tabs in v1: Sources and Summary. A full document viewer was cut (D13); \"View in context\" on source cards covers most of its value."
+    ]
+  },
+  {
+    "file": "12-panel-collapsed",
+    "title": "Sources panel collapsed",
+    "w": 1440,
+    "h": 900,
+    "notes": [
+      "The right panel collapses to a slim rail. Click the rail icon, the topbar panel icon, or press ] to reopen. Below 1280px wide it starts collapsed.",
+      "Chat gets the extra width. Citations still work: clicking one reopens the panel with that passage lit.",
+      "Toggle lives in the topbar so it is reachable whether the panel is open or closed."
+    ]
+  }
+]
