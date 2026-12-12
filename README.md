@@ -3,7 +3,7 @@
 Chat with your documents, with sources you can check. Built from scratch (no RAG framework, no "chat with your docs" template) for the Virallens take-home: TypeScript everywhere, Next.js + Tailwind frontend, Express API, Postgres + pgvector, local embeddings, Groq for the LLM.
 
 - **Deployed app:** https://lumen-web.up.railway.app (Railway: Postgres with pgvector, the API and the web app as three services; real Groq models on a free key with tight rate limits, see "Language model" below). It may be paused to save usage; if it does not load, use the local run below.
-- **Demo video:** _pending_
+- **Demo video:** [https://www.loom.com/share/f7ba5704d6d54e489aa28c9c90a770ae](https://www.loom.com/share/f7ba5704d6d54e489aa28c9c90a770ae)
 - **Design pages and system design** (static, served by the deployed app, not linked from the UI): [/design](https://lumen-web.up.railway.app/design) (hub: 12 screens, logo and tokens, design notes with a "design vs shipped" list) and [/design/system/architecture.html](https://lumen-web.up.railway.app/design/system/architecture.html) (architecture, ingestion, question pipeline, data model, replace and delete lifecycle). Source in [`apps/web/public/design/`](apps/web/public/design/).
 - **How it was built** (backlog of 40 tickets with acceptance scenarios, QA findings, decision register, AI logs): [`docs/process/`](docs/process/README.md)
 - **AI setup and the "AI was wrong" story:** [`docs/AI_SETUP.md`](docs/AI_SETUP.md) (raw logs in [`docs/ai-log/`](docs/ai-log/))
