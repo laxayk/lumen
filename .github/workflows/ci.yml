@@ -44,7 +44,7 @@ jobs:
         with:
           path: apps/api/.cache/models
           key: embedding-model-multilingual-e5-small-v1
-      - name: Install dependencies (with network retries: the runner occasionally cannot reach the registry)
+      - name: Install dependencies (with network retries, the runner sometimes cannot reach the registry)
         run: |
           npm config set fetch-retries 5
           npm config set fetch-retry-mintimeout 20000
