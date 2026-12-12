@@ -87,3 +87,4 @@ Severity guide: **blocker/major** = fix now (assign to a dev). **minor/nit** = t
 | QB-066 | nit | external review #7-#12 (topics column, yes/no gate, CSRF token, filename decoding, tsx in production, mock-API e2e): accepted as known limits, listed in README risk 13 |
 | QB-067 | minor | web: the "Only you can see this" topbar pill wrapped onto two lines and spilled out of its 20px border (reported by the owner from a screenshot). FIXED: `.badge` is now `white-space: nowrap; flex-shrink: 0`, with an e2e regression test at 1000px width |
 | QB-068 | nit | CI: the light-theme axe scan failed once on main with a false "document-title" violation (scan ran before Next set the title after a client navigation; the same commit passed on develop). FIXED: `scan()` waits for a non-empty title first |
+| QB-069 | nit | CI: `npm ci` failed once on develop with ETIMEDOUT/ENETUNREACH to the registry (runner network, not code). Re-ran; added fetch retries to the workflow |
