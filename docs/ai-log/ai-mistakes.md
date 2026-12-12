@@ -1,4 +1,4 @@
-# AI mistakes log (scratch, not in the repo)
+# AI mistakes log
 
 Add an entry the moment the AI gets something wrong. Pick the best one for the final deliverable. Template and guidance are in `AI_SETUP.md`.
 
@@ -107,3 +107,4 @@ Add an entry the moment the AI gets something wrong. Pick the best one for the f
 - Also this session: the default Groq model names did not exist (404), a Dockerfile lacked a runtime env var, and the session cookie was `Secure` over http://localhost: each found only by running the real thing.
 
 - **Found on the live demo, not in tests (Dec 12):** the quote verifier refused correct answers. Two causes: (1) the model joins two distant fragments with "..." and the verbatim check failed on the whole string; (2) markdown `**bold**` in .md sources made quotes without asterisks mismatch. Eval corpus had neither shape, so 12/12 checks passed while real-world suggested questions failed. Fix: every fragment must appear verbatim, in order (longest kept as the stored quote); emphasis/code markers ignored on both sides. Tests added in `verify.test.ts`. Strictness stayed: invented or reordered fragments still refuse.
+- **Review triage (2026-12-12):** an external review list contained one wrong claim (NOTES.md names a test file that does exist) and one proposed fix that would hide outages (turn provider errors into refusals). Each claim was checked against the code before changing anything; only the verified ones were fixed.

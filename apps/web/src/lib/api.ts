@@ -1,6 +1,5 @@
 // Thin typed client for the Lumen API. The browser only calls same-origin /api/*
 // (Next rewrites it to the Express API), so the httpOnly session cookie stays first-party.
-// TODO: swap these local types for the zod schemas in packages/shared once they land.
 
 export type User = { id: string; email: string };
 export type AuthResponse = { user: User };

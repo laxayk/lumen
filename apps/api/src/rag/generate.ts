@@ -39,7 +39,7 @@ OUTPUT: reply with a single JSON object and nothing else:
 When "answerable" is false, use "answer": "" and "citations": [].`;
 
 /**
- * Calculation questions: they need EVERY row, but retrieval returns at most 8 chunks.
+ * Calculation questions: they need EVERY row, but retrieval returns at most 6 chunks.
  * Plain lookups ("How many days do I have to return a purchase?") are not calculations.
  */
 const CALC_WORDS =

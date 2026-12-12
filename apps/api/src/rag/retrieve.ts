@@ -52,7 +52,7 @@ export type EmbedQuery = (text: string) => Promise<number[]>;
 
 /**
  * Hybrid retrieval: vector top-20 + full-text top-20 (both already limited to the user's CURRENT
- * chunks by the repo), merged by reciprocal rank fusion, top 8 returned.
+ * chunks by the repo), merged by reciprocal rank fusion, top 6 returned.
  *
  * Ordering uses RRF only. For the relevance gate (LUM-018) every returned chunk also carries the
  * raw `cosine` (also for keyword-only hits, computed separately) and `keywordHit`.
