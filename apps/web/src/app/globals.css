@@ -309,6 +309,8 @@
   .badge {
     display: inline-flex;
     align-items: center;
+    white-space: nowrap; /* a 20px pill must never wrap its text onto a second line */
+    flex-shrink: 0;
     gap: 5px;
     height: 20px;
     padding: 0 8px;

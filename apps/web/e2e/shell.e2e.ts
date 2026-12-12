@@ -58,3 +58,22 @@ test('narrow viewport starts collapsed; clicking a citation reopens with that pa
   await expect(page.locator('[data-source-n="2"]')).toHaveClass(/active/);
   await expect(page.locator('[data-source-n="1"]')).toHaveClass(/dim/);
 });
+
+test('the "Only you can see this" pill stays on one line inside its border, even when the topbar is tight', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await signup(page);
+  const pill = page.locator('.topbar .badge', { hasText: 'Only you can see this' });
+  await expect(pill).toBeVisible();
+  const box = await pill.boundingBox();
+  expect(box!.height).toBeLessThanOrEqual(24); // 20px pill: a wrapped second line would make the text taller than the border
+  const textHeight = await pill
+    .locator('span.desktop-only')
+    .evaluate((el) => el.getBoundingClientRect().height);
+  expect(textHeight).toBeLessThanOrEqual(box!.height);
+  await page.screenshot({
+    path: 'test-results/topbar-1000.png',
+    clip: { x: 0, y: 0, width: 1000, height: 70 }
+  });
+});
